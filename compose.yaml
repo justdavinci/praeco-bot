@@ -1,0 +1,18 @@
+services:
+  praeco:
+    build: .
+    env_file: .env
+    environment:
+      PRAECO_DATA_DIR: /app/data
+    volumes:
+      - praeco-data:/app/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  praeco-data:

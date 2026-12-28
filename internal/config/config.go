@@ -1,0 +1,107 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Name, GroupJID, DataDir                               string
+	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken string
+	AdminRepo, AdminBranch, AdminToken                    string
+	PollInterval                                          time.Duration
+	MaxWarnings                                           int
+	Location                                              *time.Location
+	AnnounceExisting, AnnounceEdits                       bool
+}
+
+func env(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return strings.TrimSpace(v)
+	}
+	return fallback
+}
+
+func boolEnv(key string, fallback bool) (bool, error) {
+	v := env(key, strconv.FormatBool(fallback))
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return b, nil
+}
+
+var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+
+func Load(run bool) (Config, error) {
+	c := Config{
+		Name:          env("PRAECO_NAME", "Praeco"),
+		GroupJID:      env("PRAECO_GROUP_JID", ""),
+		DataDir:       env("PRAECO_DATA_DIR", "./data"),
+		MonitorRepo:   env("PRAECO_MONITOR_REPO", ""),
+		MonitorBranch: env("PRAECO_MONITOR_BRANCH", "main"),
+		MonitorPath:   env("PRAECO_MONITOR_PATH", "ATUALIZACOES.md"),
+		MonitorToken:  env("PRAECO_MONITOR_TOKEN", ""),
+		AdminRepo:     env("PRAECO_ADMIN_REPO", ""),
+		AdminBranch:   env("PRAECO_ADMIN_BRANCH", "main"),
+		AdminToken:    env("PRAECO_ADMIN_TOKEN", ""),
+	}
+	if c.DataDir == "" {
+		return c, errors.New("PRAECO_DATA_DIR must not be empty")
+	}
+	if !run {
+		return c, nil
+	}
+	if c.Name == "" || len([]rune(c.Name)) > 80 || strings.ContainsAny(c.Name, "\r\n") {
+		return c, errors.New("PRAECO_NAME must be a single line of at most 80 characters")
+	}
+	if !repoName.MatchString(c.MonitorRepo) || !repoName.MatchString(c.AdminRepo) {
+		return c, errors.New("PRAECO_MONITOR_REPO and PRAECO_ADMIN_REPO must be owner/repository")
+	}
+	if strings.EqualFold(c.MonitorRepo, c.AdminRepo) {
+		return c, errors.New("The administrative repository must be separate from the monitored repository")
+	}
+	if c.AdminToken == "" {
+		return c, errors.New("PRAECO_ADMIN_TOKEN is required")
+	}
+	if !strings.HasSuffix(c.GroupJID, "@g.us") {
+		return c, errors.New("PRAECO_GROUP_JID must be a WhatsApp group JID; use 'praeco groups'")
+	}
+	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch} {
+		if v == "" || strings.ContainsAny(v, "\r\n") || strings.HasPrefix(v, "/") {
+			return c, errors.New("invalid repository path or branch")
+		}
+		for _, p := range strings.Split(v, "/") {
+			if p == "" || p == "." || p == ".." {
+				return c, errors.New("invalid repository path or branch")
+			}
+		}
+	}
+	var err error
+	c.PollInterval, err = time.ParseDuration(env("PRAECO_POLL_INTERVAL", "120s"))
+	if err != nil || c.PollInterval < 30*time.Second {
+		return c, errors.New("PRAECO_POLL_INTERVAL must be at least 30s")
+	}
+	c.MaxWarnings, err = strconv.Atoi(env("PRAECO_MAX_WARNINGS", "3"))
+	if err != nil || c.MaxWarnings < 1 || c.MaxWarnings > 99 {
+		return c, errors.New("PRAECO_MAX_WARNINGS must be between 1 and 99")
+	}
+	c.Location, err = time.LoadLocation(env("PRAECO_TIMEZONE", "America/Sao_Paulo"))
+	if err != nil {
+		return c, fmt.Errorf("invalid PRAECO_TIMEZONE: %w", err)
+	}
+	c.AnnounceExisting, err = boolEnv("PRAECO_ANNOUNCE_EXISTING", false)
+	if err != nil {
+		return c, err
+	}
+	c.AnnounceEdits, err = boolEnv("PRAECO_ANNOUNCE_EDITS", false)
+	if err != nil {
+		return c, err
+	}
+	return c, nil
+}

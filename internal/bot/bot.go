@@ -1,0 +1,289 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/updates"
+)
+
+const (
+	WarnCommand   = "!$advertere"
+	RevokeCommand = "!$no-advertere"
+	ListCommand   = "!$monitiones"
+	HelpCommand   = "!$actiones"
+)
+
+type Message struct {
+	Group, ID, Text string
+	SenderIDs       []string
+	Mentioned       []string
+	PushName        string
+}
+type Participant struct {
+	IDs           []string
+	Primary, Name string
+	Admin         bool
+}
+type GroupAPI interface {
+	Participants(context.Context) ([]Participant, error)
+	// Mention is optional and only comes from verified group metadata.
+	Reply(context.Context, string, string) error
+}
+type WarningStore interface {
+	Warn(context.Context, ledger.Member, ledger.Member, string, string, time.Time, int) (ledger.Result, error)
+	Revoke(context.Context, string, ledger.Member, string, string, time.Time) (ledger.Result, error)
+	Read(context.Context) (ledger.Ledger, error)
+}
+type Handler struct {
+	API         GroupAPI
+	Store       WarningStore
+	Group, Name string
+	MaxWarnings int
+	Location    *time.Location
+	Logf        func(string, ...any)
+	Now         func() time.Time
+}
+
+func Command(text string) (string, string) {
+	t := strings.TrimSpace(text)
+	i := strings.IndexFunc(t, func(r rune) bool { return r == ' ' || r == '\n' || r == '\t' || r == '\r' })
+	if i < 0 {
+		return strings.ToLower(t), ""
+	}
+	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
+}
+func Known(c string) bool {
+	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand
+}
+
+func matches(ids []string, p Participant) bool {
+	for _, a := range ids {
+		if a != "" {
+			for _, b := range p.IDs {
+				if a == b {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+func match(ids []string, ps []Participant) (Participant, bool) {
+	var result Participant
+	n := 0
+	for _, p := range ps {
+		if matches(ids, p) {
+			result = p
+			n++
+		}
+	}
+	return result, n == 1 // Ambiguous identity fails closed.
+}
+
+func (h *Handler) Handle(ctx context.Context, m Message) {
+	if m.Group != h.Group || m.ID == "" {
+		return
+	}
+	cmd, args := Command(m.Text)
+	if !Known(cmd) {
+		return
+	}
+	logf := h.Logf
+	if logf == nil {
+		logf = log.Printf
+	}
+	reply := func(s, mention string) {
+		if err := h.API.Reply(ctx, s, mention); err != nil {
+			logf("command reply failed: %v", err)
+		}
+	}
+	ps, err := h.API.Participants(ctx)
+	if err != nil {
+		logf("group authorization failed: %v", err)
+		reply("Não foi possível verificar as permissões do grupo. Tente novamente.", "")
+		return
+	}
+	actor, ok := match(m.SenderIDs, ps)
+	if !ok {
+		return
+	}
+	if (cmd == WarnCommand || cmd == RevokeCommand) && !actor.Admin {
+		reply("🔒 Este comando é exclusivo dos administradores do grupo.", "")
+		return
+	}
+	now := time.Now()
+	if h.Now != nil {
+		now = h.Now()
+	}
+	zone := h.Location
+	if zone == nil {
+		zone = time.UTC
+	}
+	event := ledger.Fingerprint(m.Group + "\x00" + m.ID)
+	name := actor.Name
+	if name == "" {
+		name = m.PushName
+	}
+	issuer := ledger.NewMember(actor.IDs, name)
+	switch cmd {
+	case HelpCommand:
+		if args != "" {
+			reply("Uso: "+HelpCommand, "")
+			return
+		}
+		reply(fmt.Sprintf("🏛️ *%s — COMANDOS*\n\n"+
+			"*!$actiones* — Exibir comandos.\n"+
+			"*!$monitiones* — Consultar advertências vigentes.\n\n"+
+			"*Administradores*\n"+
+			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+
+			"*!$no-advertere ID [motivo]* — Revogar uma advertência por ID.\n\n"+
+			"Limite: %d advertências vigentes. O bot não bane membros automaticamente.", h.Name, h.MaxWarnings), "")
+	case WarnCommand:
+		if len(m.Mentioned) != 1 {
+			reply("Uso: !$advertere @membro motivo\nSelecione exatamente um membro pela menção do WhatsApp.", "")
+			return
+		}
+		target, ok := match(m.Mentioned, ps)
+		if !ok || target.Primary == "" {
+			reply("Não foi possível identificar o membro no grupo.", "")
+			return
+		}
+		// The mention metadata is authoritative. Reject pasted names and
+		// require the command's first argument to be the selected mention.
+		fields := strings.Fields(args)
+		if len(fields) < 2 || !strings.HasPrefix(fields[0], "@") {
+			reply("Uso: !$advertere @membro motivo", "")
+			return
+		}
+		reason := ledger.Clean(strings.Join(fields[1:], " "), 600)
+		if reason == "" {
+			reply("Informe o motivo da advertência.", "")
+			return
+		}
+		if utf8.RuneCountInString(strings.Join(fields[1:], " ")) > 600 {
+			reply("Limite do motivo: 600 caracteres.", "")
+			return
+		}
+		r, e := h.Store.Warn(ctx, ledger.NewMember(target.IDs, target.Name), issuer, reason, event, now, h.MaxWarnings)
+		if e != nil {
+			if errors.Is(e, ledger.ErrLimit) {
+				reply("O membro já atingiu o limite de advertências vigentes.", "")
+			} else {
+				logf("warning persistence failed: %v", e)
+				reply("Não foi possível confirmar o registro da advertência. Consulte o mural antes de tentar novamente.", "")
+			}
+			return
+		}
+		if r.Duplicate {
+			return
+		}
+		w := r.Warning
+		msg := fmt.Sprintf("🚨 *%s — MONITIO*\n\n*Membro:* %s\n*Motivo:* %s\n*Data:* %s\n*Advertências vigentes:* %d/%d\n*Registro:* %s", h.Name, w.Target.Name, w.Reason, w.At.In(zone).Format("02/01/2006 15:04 MST"), r.ActiveCount, h.MaxWarnings, w.ID)
+		if r.ActiveCount == h.MaxWarnings {
+			msg += "\n\n⚠️ Limite atingido. Decisão administrativa necessária."
+		}
+		reply(msg, target.Primary)
+	case RevokeCommand:
+		fields := strings.Fields(args)
+		if len(fields) == 0 {
+			reply("Uso: !$no-advertere M-ID [motivo]", "")
+			return
+		}
+		reason := strings.Join(fields[1:], " ")
+		id := strings.ToUpper(fields[0])
+		if len(id) != 18 || !strings.HasPrefix(id, "M-") {
+			reply("Informe o ID completo, conforme consta no mural (M-...).", "")
+			return
+		}
+		if utf8.RuneCountInString(reason) > 600 {
+			reply("Limite do motivo: 600 caracteres.", "")
+			return
+		}
+		r, e := h.Store.Revoke(ctx, id, issuer, reason, event, now)
+		if e != nil {
+			switch {
+			case errors.Is(e, ledger.ErrNotFound):
+				reply("Advertência não encontrada.", "")
+			case errors.Is(e, ledger.ErrRevoked):
+				reply("A advertência já foi revogada.", "")
+			default:
+				logf("revocation persistence failed: %v", e)
+				reply("Não foi possível confirmar a revogação. Consulte o mural antes de tentar novamente.", "")
+			}
+			return
+		}
+		if r.Duplicate {
+			return
+		}
+		w := r.Warning
+		msg := fmt.Sprintf("✅ *%s — ADVERTÊNCIA REVOGADA*\n\n*Membro:* %s\n*Registro:* %s\n*Data:* %s\n*Advertências vigentes:* %d/%d\n\nO histórico administrativo foi preservado.", h.Name, w.Target.Name, w.ID, w.Revoked.At.In(zone).Format("02/01/2006 15:04 MST"), r.ActiveCount, h.MaxWarnings)
+		if w.Revoked.Reason != "" {
+			msg += "\nMotivo da revogação: " + w.Revoked.Reason
+		}
+		reply(msg, "")
+	case ListCommand:
+		if args != "" {
+			reply("Uso: "+ListCommand, "")
+			return
+		}
+		l, e := h.Store.Read(ctx)
+		if e != nil {
+			logf("ledger query failed: %v", e)
+			reply("Não foi possível consultar o mural.", "")
+			return
+		}
+		// Show only current group members. Private history also retains
+		// revoked warnings and records of former participants.
+		type row struct {
+			Name     string
+			Warnings []ledger.Warning
+		}
+		var rows []row
+		seen := map[string]bool{}
+		for _, p := range ps {
+			member := ledger.NewMember(p.IDs, p.Name)
+			var active []ledger.Warning
+			for _, w := range l.Active(member) {
+				if !seen[w.ID] {
+					active = append(active, w)
+					seen[w.ID] = true
+				}
+			}
+			if len(active) > 0 {
+				display := member.Name
+				if p.Name == "" {
+					display = active[0].Target.Name
+				}
+				rows = append(rows, row{display, active})
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
+		var b strings.Builder
+		if len(rows) == 0 {
+			b.WriteString("Nenhuma advertência vigente entre os membros atuais.")
+		}
+		for _, row := range rows {
+			fmt.Fprintf(&b, "*%s — %d/%d*\n", row.Name, len(row.Warnings), h.MaxWarnings)
+			for _, w := range row.Warnings {
+				fmt.Fprintf(&b, "• %s — %s — %s\n", w.ID, w.At.In(zone).Format("02/01/2006"), w.Reason)
+			}
+			b.WriteString("\n")
+		}
+		parts := updates.Split(strings.TrimSpace(b.String()), 2900)
+		for i, p := range parts {
+			head := "📜 *" + h.Name + " — REGISTRUM MONITIONUM*"
+			if len(parts) > 1 {
+				head += fmt.Sprintf(" (%d/%d)", i+1, len(parts))
+			}
+			reply(head+"\n\n"+p, "")
+		}
+	}
+}

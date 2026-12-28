@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+data
+bin
+*.sqlite*
+*.db*
+*.log
+praeco

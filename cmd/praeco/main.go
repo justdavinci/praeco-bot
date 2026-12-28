@@ -1,0 +1,203 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/justdavinci/praeco-bot/internal/bot"
+	"github.com/justdavinci/praeco-bot/internal/config"
+	githubapi "github.com/justdavinci/praeco-bot/internal/github"
+	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/updates"
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/mdp/qrterminal/v3"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	waLog "go.mau.fi/whatsmeow/util/log"
+)
+
+func sqliteDSN(dir, name string) (string, error) {
+	p, err := filepath.Abs(filepath.Join(dir, name))
+	if err != nil {
+		return "", err
+	}
+	return (&url.URL{Scheme: "file", Path: p, RawQuery: "_foreign_keys=on&_busy_timeout=5000"}).String(), nil
+}
+
+func openWhatsApp(ctx context.Context, c config.Config) (*whatsmeow.Client, *sqlstore.Container, error) {
+	dsn, err := sqliteDSN(c.DataDir, "session.sqlite")
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := sqlstore.New(ctx, "sqlite3", dsn, waLog.Noop)
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err := db.GetFirstDevice(ctx)
+	if err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	client := whatsmeow.NewClient(d, waLog.Noop)
+	return client, db, nil
+}
+
+func pair(ctx context.Context, cli *whatsmeow.Client) error {
+	if cli.Store.ID != nil {
+		fmt.Println("An existing WhatsApp session is already stored. Use 'groups' or 'run'.")
+		return nil
+	}
+	info, err := os.Stdout.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return errors.New("pair must run in a private interactive terminal (QR contains sensitive pairing data)")
+	}
+	qrCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	q, err := cli.GetQRChannel(qrCtx)
+	if err != nil {
+		return err
+	}
+	if err = cli.Connect(); err != nil {
+		return err
+	}
+	defer cli.Disconnect()
+	for {
+		select {
+		case <-qrCtx.Done():
+			return qrCtx.Err()
+		case item, ok := <-q:
+			if !ok {
+				return errors.New("QR pairing ended without success")
+			}
+			switch item.Event {
+			case "code":
+				fmt.Println("Scan privately on WhatsApp > Linked devices > Link a device:")
+				qrterminal.GenerateHalfBlock(item.Code, qrterminal.L, os.Stdout)
+			case "success":
+				fmt.Println("Paired. Session stored locally; never commit the data directory.")
+				return nil
+			case "error":
+				return errors.New("pairing failed")
+			default:
+				return fmt.Errorf("pairing ended: %s", item.Event)
+			}
+		}
+	}
+}
+
+func groups(ctx context.Context, cli *whatsmeow.Client) error {
+	if cli.Store.ID == nil {
+		return errors.New("no WhatsApp session; run 'praeco pair' first")
+	}
+	if err := cli.Connect(); err != nil {
+		return err
+	}
+	defer cli.Disconnect()
+	if !cli.WaitForConnection(45*time.Second) || !cli.IsLoggedIn() {
+		return errors.New("WhatsApp did not authenticate")
+	}
+	q, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	gs, err := cli.GetJoinedGroups(q)
+	if err != nil {
+		return err
+	}
+	for _, g := range gs {
+		fmt.Printf("%s\t%s\n", g.JID.String(), ledger.Clean(g.Name, 100))
+	}
+	return nil
+}
+
+func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
+	if cli.Store.ID == nil {
+		return errors.New("no WhatsApp session; run 'praeco pair' first")
+	}
+	group, err := bot.ParseGroup(c.GroupJID)
+	if err != nil {
+		return err
+	}
+	admin := githubapi.New(c.AdminToken)
+	startup, cancel := context.WithTimeout(ctx, 40*time.Second)
+	err = admin.RequirePrivate(startup, c.AdminRepo)
+	if err == nil {
+		_, err = admin.Head(startup, c.AdminRepo, c.AdminBranch)
+	}
+	cancel()
+	if err != nil {
+		return fmt.Errorf("administrative repository check failed (initialize its configured branch and verify private access): %w", err)
+	}
+	dsn, err := sqliteDSN(c.DataDir, "state.sqlite")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	state, err := updates.NewState(db)
+	if err != nil {
+		return err
+	}
+	wa := &bot.WhatsApp{Client: cli, Group: group}
+	h := &bot.Handler{API: wa, Store: ledger.New(admin, c.AdminRepo, c.AdminBranch), Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf}
+	handlerID := wa.Start(ctx, h)
+	defer cli.RemoveEventHandler(handlerID)
+	if err = cli.Connect(); err != nil {
+		return fmt.Errorf("WhatsApp initial connect: %w", err)
+	}
+	defer cli.Disconnect()
+	m := updates.Monitor{Fetcher: githubapi.New(c.MonitorToken), Sender: wa, State: state, Name: c.Name, Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.MonitorPath, Group: group.String(), Interval: c.PollInterval, AnnounceExisting: c.AnnounceExisting, AnnounceEdits: c.AnnounceEdits, Logf: log.Printf}
+	log.Printf("Praeco running; configured group only, announcement interval %s", c.PollInterval)
+	m.Run(ctx)
+	return nil
+}
+
+func main() {
+	// Session keys, databases and cached moderation metadata are private.
+	syscall.Umask(0077)
+	mode := "run"
+	if len(os.Args) > 1 {
+		mode = os.Args[1]
+	}
+	if len(os.Args) > 2 || (mode != "pair" && mode != "groups" && mode != "run") {
+		fmt.Fprintln(os.Stderr, "Usage: praeco [pair|groups|run]")
+		os.Exit(2)
+	}
+	c, err := config.Load(mode == "run")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = os.MkdirAll(c.DataDir, 0700); err != nil {
+		log.Fatal(err)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	cli, container, err := openWhatsApp(ctx, c)
+	if err != nil {
+		log.Fatal(err)
+	}
+	switch mode {
+	case "pair":
+		err = pair(ctx, cli)
+	case "groups":
+		err = groups(ctx, cli)
+	case "run":
+		err = run(ctx, cli, c)
+	}
+	_ = container.Close()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Fatal(err)
+	}
+}

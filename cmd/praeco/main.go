@@ -174,7 +174,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		st, e := guard.Status(c)
 		return e == nil && !st.Hard
 	}
-	wa := &bot.WhatsApp{Client: cli, Group: group, Guard: guard, Queue: safety.NewQueue(ctx, guard), Typing: c.Typing}
+	wa := &bot.WhatsApp{Client: cli, Group: group, Guard: guard, Queue: safety.NewQueue(ctx, guard), Typing: c.Typing, TypingMin: c.TypingMin}
 	gov := &governance.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.GovernancePath}
 	notices := &schedule.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.NoticesPath, Location: c.Location}
 	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, MentionDailyLimit: c.MentionDailyLimit, Sender: wa, Logf: log.Printf}

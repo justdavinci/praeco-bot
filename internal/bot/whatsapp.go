@@ -25,6 +25,8 @@ type WhatsApp struct {
 	Guard       *safety.Guard
 	Queue       *safety.Queue
 	Typing      bool
+	TypingMin   time.Duration
+	typingSince map[string]time.Time
 	typingMu    sync.Mutex
 	typingCount map[string]int
 }
@@ -45,29 +47,43 @@ func (w *WhatsApp) Admit(ctx context.Context, m Message, p Participant) bool {
 	}
 	return ok
 }
+
+// BeginTyping exposes processing presence to command handlers. The queued
+// delivery reuses its timestamp rather than waiting a second full interval.
 func (w *WhatsApp) BeginTyping(ctx context.Context, chat string) func() {
+	done, _ := w.beginTyping(ctx, chat, false)
+	return done
+}
+func (w *WhatsApp) beginTyping(ctx context.Context, chat string, control bool) (func(), time.Time) {
 	noop := func() {}
-	if !w.Typing || !w.transportConnected() || w.Guard.Check(ctx, false) != nil {
-		return noop
+	if !w.Typing || !w.transportConnected() || w.Guard.Check(ctx, control) != nil {
+		return noop, time.Time{}
 	}
 	jid, e := types.ParseJID(chat)
 	if e != nil {
-		return noop
+		return noop, time.Time{}
 	}
 	w.typingMu.Lock()
 	if w.typingCount == nil {
 		w.typingCount = map[string]int{}
 	}
-	if w.typingCount[chat] == 0 {
+	if w.typingSince == nil {
+		w.typingSince = map[string]time.Time{}
+	}
+	// Every individual message gets an indicator; sending a previous message
+	// clears its presence even when the same command has more replies to send.
+	if w.typingSince[chat].IsZero() {
 		c, cancel := context.WithTimeout(ctx, 2*time.Second)
 		e = w.Client.SendChatPresence(c, jid, types.ChatPresenceComposing, types.ChatPresenceMediaText)
 		cancel()
 		if e != nil {
 			w.typingMu.Unlock()
 			w.restriction(e)
-			return noop
+			return noop, time.Time{}
 		}
+		w.typingSince[chat] = time.Now()
 	}
+	since := w.typingSince[chat]
 	w.typingCount[chat]++
 	w.typingMu.Unlock()
 	var once sync.Once
@@ -78,16 +94,30 @@ func (w *WhatsApp) BeginTyping(ctx context.Context, chat string) func() {
 			w.typingCount[chat]--
 			if w.typingCount[chat] == 0 {
 				delete(w.typingCount, chat)
-				if w.transportConnected() {
-					c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-					defer cancel()
-					e := w.Client.SendChatPresence(c, jid, types.ChatPresencePaused, types.ChatPresenceMediaText)
-					if e != nil {
-						w.restriction(e)
-					}
-				}
+				w.clearTypingLocked(chat, jid)
 			}
 		})
+	}, since
+}
+
+// Clear real composing presence after delivery or cancellation; the next
+// delivery to this chat will start a new indicator.
+func (w *WhatsApp) clearTyping(chat types.JID) {
+	w.typingMu.Lock()
+	defer w.typingMu.Unlock()
+	w.clearTypingLocked(chat.String(), chat)
+}
+func (w *WhatsApp) clearTypingLocked(key string, jid types.JID) {
+	if w.typingSince[key].IsZero() {
+		return
+	}
+	delete(w.typingSince, key)
+	if w.transportConnected() {
+		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if e := w.Client.SendChatPresence(c, jid, types.ChatPresencePaused, types.ChatPresenceMediaText); e != nil {
+			w.restriction(e)
+		}
 	}
 }
 func (w *WhatsApp) restriction(e error) bool {
@@ -174,8 +204,16 @@ func (w *WhatsApp) enqueue(ctx context.Context, chat types.JID, text, id string,
 		if e := w.Guard.Check(c, control); e != nil {
 			return e
 		}
-		done := w.BeginTyping(c, chat.String())
+		done, since := w.beginTyping(c, chat.String(), control)
 		defer done()
+		if !since.IsZero() {
+			defer w.clearTyping(chat)
+		}
+		if e := waitTypingMinimum(c, since, w.TypingMin); e != nil {
+			return e
+		}
+		// Emergency suspension or a restriction during the UI wait must
+		// prevent any text delivery.
 		if e := w.Guard.Check(c, control); e != nil {
 			return e
 		}

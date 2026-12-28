@@ -297,15 +297,17 @@ and review account restrictions in the official application if WhatsApp reports 
 
 | Optional setting | Default | Behavior |
 | --- | --- | --- |
-| `PRAECO_TYPING` | `true` | Shows real composing presence while a verified command is being processed or an outgoing message is being prepared, then clears it. No artificial typing waits or simulated human behavior. |
+| `PRAECO_TYPING` | `true` | Shows composing presence during verified commands and before outgoing messages; then clears it. |
+| `PRAECO_TYPING_MIN` | `4s` | Minimum display time for successfully started composing presence (0s–4s). Time already spent processing counts toward this interval, so at most four seconds of extra wait are added. Fixed UI timing, not simulated human behavior or an anti-ban guarantee. |
 | `PRAECO_USER_COOLDOWN` | `4s` | One accepted normal command per verified member per interval, shared across private/group chats and known PN/LID aliases. Rejected commands are silent; 0s disables the cooldown. |
 | `PRAECO_MENTION_DAILY_LIMIT` | `3` | At most this many collective notice/reminder reservations per local calendar day. Additional notices are sent without collective mentions. The existing 5-minute collective mention cooldown remains. A failed collective send still reserves a slot; retrying the same notice does not consume another. |
 | `PRAECO_FAILURE_THRESHOLD` | `3` | Consecutive ordinary delivery failures before the automatic circuit pauses. |
 | `PRAECO_FAILURE_PAUSE` | `15m` | Automatic pause duration. A successful delivery after expiry clears the ordinary failure count. |
 
 A bounded FIFO queue serializes outbound messages from commands, announcements and
-scheduled notices; it does not impose a global message-rate cap or an artificial inter-message
-delay. Duplicate verified inbound events and acknowledged outbound message IDs are recorded
+scheduled notices; it does not impose a global message-rate cap. With typing enabled, each
+outgoing message may wait for the configured minimum display time, counting elapsed
+processing time. Duplicate verified inbound events and acknowledged outbound message IDs are recorded
 locally. Inbound event IDs expire after 48h; the existing persisted announcement/job IDs
 also remain stable across retries. Delivery cannot be guaranteed exactly once if the process
 crashes between WhatsApp's acknowledgement and the local database write.

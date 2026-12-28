@@ -21,6 +21,7 @@ type Config struct {
 	UserCooldown, FailurePause                                                   time.Duration
 	FailureThreshold, MentionDailyLimit                                          int
 	Typing                                                                       bool
+	TypingMin                                                                    time.Duration
 	Location                                                                     *time.Location
 	AnnounceExisting, AnnounceEdits                                              bool
 }
@@ -135,6 +136,10 @@ func Load(run bool) (Config, error) {
 	c.Typing, err = boolEnv("PRAECO_TYPING", true)
 	if err != nil {
 		return c, err
+	}
+	c.TypingMin, err = time.ParseDuration(env("PRAECO_TYPING_MIN", "4s"))
+	if err != nil || c.TypingMin < 0 || c.TypingMin > 4*time.Second {
+		return c, errors.New("PRAECO_TYPING_MIN must be between 0s and 4s")
 	}
 	c.AnnounceExisting, err = boolEnv("PRAECO_ANNOUNCE_EXISTING", false)
 	if err != nil {

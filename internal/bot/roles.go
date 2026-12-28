@@ -78,6 +78,9 @@ func (h *Handler) changeRole(ctx context.Context, m Message, cmd, args, event st
 	if result.Duplicate {
 		return
 	}
+	if h.GovernanceChanged != nil {
+		h.GovernanceChanged()
+	}
 	d := result.Decision
 	heading := "DECRETUM NOMINATIONIS"
 	act := map[governance.Role]string{

@@ -32,8 +32,9 @@ func TestRoleCommands(t *testing.T) {
 		{IDs: []string{"789@lid"}, Primary: "789@lid", Name: "Membro"},
 	}}
 	repo := &govWriteFake{raw: `{"version":1,"monarca":"m","administradores":[],"diretor":"","conselho_editorial":[],"membros":{"m":{"nome":"Monarca","whatsapp_ids":["123@lid"]}}}`}
+	syncRequests := 0
 	gov := &governance.Store{API: repo, Repo: "private", Branch: "main", Path: "GOVERNANCA.json"}
-	h := Handler{API: g, Store: &storeFake{}, Group: "one@g.us", Name: "Bot", MaxWarnings: 3, Location: time.UTC, Governance: gov}
+	h := Handler{API: g, Store: &storeFake{}, Group: "one@g.us", Name: "Bot", MaxWarnings: 3, Location: time.UTC, Governance: gov, GovernanceChanged: func() { syncRequests++ }}
 	send := func(actor, txt, id string, mentions ...string) {
 		h.Handle(context.Background(), Message{Group: "one@g.us", SenderIDs: []string{actor}, Text: txt, ID: id, Mentioned: mentions})
 	}
@@ -50,6 +51,9 @@ func TestRoleCommands(t *testing.T) {
 		t.Fatal("monarch appointment or decree failed")
 	}
 	send("456@s.whatsapp.net", "!$amove @membro administrator", "4", "789@lid")
+	if syncRequests != 2 {
+		t.Fatal("expected only successful office changes to request public synchronization")
+	}
 	if repo.writes != 2 || !strings.Contains(g.replies[len(g.replies)-1], "DECRETUM EXONERATIONIS") {
 		t.Fatal("role removal failed")
 	}

@@ -15,6 +15,7 @@ type Config struct {
 	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken string
 	AdminRepo, AdminBranch, AdminToken                    string
 	NoticesPath, CalendarPath, GovernancePath             string
+	PublicToken, PublicHierarchyPath, PublicHistoryPath   string
 	PollInterval                                          time.Duration
 	MaxWarnings                                           int
 	Location                                              *time.Location
@@ -41,19 +42,22 @@ var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
 func Load(run bool) (Config, error) {
 	c := Config{
-		Name:           env("PRAECO_NAME", "Praeco"),
-		GroupJID:       env("PRAECO_GROUP_JID", ""),
-		DataDir:        env("PRAECO_DATA_DIR", "./data"),
-		MonitorRepo:    env("PRAECO_MONITOR_REPO", ""),
-		MonitorBranch:  env("PRAECO_MONITOR_BRANCH", "main"),
-		MonitorPath:    env("PRAECO_MONITOR_PATH", "ATUALIZACOES.md"),
-		MonitorToken:   env("PRAECO_MONITOR_TOKEN", ""),
-		AdminRepo:      env("PRAECO_ADMIN_REPO", ""),
-		AdminBranch:    env("PRAECO_ADMIN_BRANCH", "main"),
-		AdminToken:     env("PRAECO_ADMIN_TOKEN", ""),
-		NoticesPath:    env("PRAECO_NOTICES_PATH", "AVISOS.md"),
-		CalendarPath:   env("PRAECO_CALENDAR_PATH", "CALENDARIO.md"),
-		GovernancePath: env("PRAECO_GOVERNANCE_PATH", "GOVERNANCA.json"),
+		Name:                env("PRAECO_NAME", "Praeco"),
+		GroupJID:            env("PRAECO_GROUP_JID", ""),
+		DataDir:             env("PRAECO_DATA_DIR", "./data"),
+		MonitorRepo:         env("PRAECO_MONITOR_REPO", ""),
+		MonitorBranch:       env("PRAECO_MONITOR_BRANCH", "main"),
+		MonitorPath:         env("PRAECO_MONITOR_PATH", "ATUALIZACOES.md"),
+		MonitorToken:        env("PRAECO_MONITOR_TOKEN", ""),
+		AdminRepo:           env("PRAECO_ADMIN_REPO", ""),
+		AdminBranch:         env("PRAECO_ADMIN_BRANCH", "main"),
+		AdminToken:          env("PRAECO_ADMIN_TOKEN", ""),
+		NoticesPath:         env("PRAECO_NOTICES_PATH", "AVISOS.md"),
+		CalendarPath:        env("PRAECO_CALENDAR_PATH", "CALENDARIO.md"),
+		GovernancePath:      env("PRAECO_GOVERNANCE_PATH", "GOVERNANCA.json"),
+		PublicToken:         env("PRAECO_PUBLIC_TOKEN", ""),
+		PublicHierarchyPath: env("PRAECO_PUBLIC_HIERARCHY_PATH", "HIERARQUIA.md"),
+		PublicHistoryPath:   env("PRAECO_PUBLIC_HISTORY_PATH", "HISTORICO_NOMEACOES.md"),
 	}
 	if c.DataDir == "" {
 		return c, errors.New("PRAECO_DATA_DIR must not be empty")
@@ -76,7 +80,7 @@ func Load(run bool) (Config, error) {
 	if !strings.HasSuffix(c.GroupJID, "@g.us") {
 		return c, errors.New("PRAECO_GROUP_JID must be a WhatsApp group JID; use 'praeco groups'")
 	}
-	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath} {
+	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.PublicHierarchyPath, c.PublicHistoryPath} {
 		if v == "" || strings.ContainsAny(v, "\r\n") || strings.HasPrefix(v, "/") {
 			return c, errors.New("invalid repository path or branch")
 		}
@@ -88,6 +92,11 @@ func Load(run bool) (Config, error) {
 	}
 	if c.NoticesPath == c.GovernancePath || c.NoticesPath == "ADVERTENCIAS.json" || c.NoticesPath == "ADVERTENCIAS.md" || c.GovernancePath == "ADVERTENCIAS.json" || c.GovernancePath == "ADVERTENCIAS.md" || c.MonitorPath == c.CalendarPath {
 		return c, errors.New("repository paths must be distinct")
+	}
+	if c.PublicToken != "" {
+		if c.PublicHierarchyPath == c.PublicHistoryPath || c.PublicHierarchyPath == c.CalendarPath || c.PublicHistoryPath == c.CalendarPath || c.PublicHierarchyPath == c.MonitorPath || c.PublicHistoryPath == c.MonitorPath || !strings.HasSuffix(c.PublicHierarchyPath, ".md") || !strings.HasSuffix(c.PublicHistoryPath, ".md") {
+			return c, errors.New("public governance document paths must be distinct Markdown files")
+		}
 	}
 	var err error
 	c.PollInterval, err = time.ParseDuration(env("PRAECO_POLL_INTERVAL", "120s"))

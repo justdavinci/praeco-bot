@@ -119,6 +119,22 @@ func (c *Client) RequirePrivate(ctx context.Context, repo string) error {
 	return nil
 }
 
+// RequirePublic verifies the explicitly configured publication target.
+func (c *Client) RequirePublic(ctx context.Context, repo string) error {
+	var r struct {
+		Private  *bool `json:"private"`
+		Archived bool  `json:"archived"`
+	}
+	_, _, err := c.do(ctx, "GET", repoPath(repo), "", nil, &r)
+	if err != nil {
+		return err
+	}
+	if r.Private == nil || *r.Private || r.Archived {
+		return errors.New("refusing to update governance in a non-public or archived repository")
+	}
+	return nil
+}
+
 type File struct {
 	Content     []byte
 	SHA, ETag   string

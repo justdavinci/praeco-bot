@@ -50,15 +50,16 @@ type WarningStore interface {
 	Read(context.Context) (ledger.Ledger, error)
 }
 type Handler struct {
-	API          GroupAPI
-	Store        WarningStore
-	Group, Name  string
-	MaxWarnings  int
-	Location     *time.Location
-	Logf         func(string, ...any)
-	Now          func() time.Time
-	Governance   *governance.Store
-	CalendarText func(time.Time, string) string
+	API               GroupAPI
+	Store             WarningStore
+	Group, Name       string
+	MaxWarnings       int
+	Location          *time.Location
+	Logf              func(string, ...any)
+	Now               func() time.Time
+	Governance        *governance.Store
+	GovernanceChanged func()
+	CalendarText      func(time.Time, string) string
 }
 
 func Command(text string) (string, string) {

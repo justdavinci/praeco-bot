@@ -162,6 +162,13 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
 	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText}
+	var publisher *governance.Publisher
+	if c.PublicToken != "" {
+		publisher = &governance.Publisher{Source: gov, Public: githubapi.New(c.PublicToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Hierarchy: c.PublicHierarchyPath, History: c.PublicHistoryPath, Location: c.Location, Interval: c.PollInterval, Logf: log.Printf, Wake: make(chan struct{}, 1)}
+		h.GovernanceChanged = publisher.Notify
+	} else {
+		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
+	}
 	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Store: notices, Location: c.Location, Logf: log.Printf}
 	handlerID := wa.Start(ctx, h, private)
 	defer cli.RemoveEventHandler(handlerID)
@@ -174,8 +181,15 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	plannerCtx, stopPlanner := context.WithCancel(ctx)
 	plannerDone := make(chan struct{})
 	go func() { defer close(plannerDone); planner.Run(plannerCtx) }()
+	publisherDone := make(chan struct{})
+	if publisher != nil {
+		go func() { defer close(publisherDone); publisher.Run(plannerCtx) }()
+	} else {
+		close(publisherDone)
+	}
 	m.Run(ctx)
 	stopPlanner()
+	<-publisherDone
 	<-plannerDone
 	return nil
 }

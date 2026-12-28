@@ -19,6 +19,7 @@ import (
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/safety"
 	"github.com/justdavinci/praeco-bot/internal/schedule"
 	"github.com/justdavinci/praeco-bot/internal/scripture"
@@ -180,9 +181,13 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err = planner.Init(); err != nil {
 		return err
 	}
+	game := &provocation.Game{DB: db, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.ProvocationsPath}, Sender: wa, Group: group.String(), Logf: log.Printf}
+	if err = game.Init(); err != nil {
+		return err
+	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: scripture.New()}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: scripture.New(), Provocation: game}
 	var publisher *governance.Publisher
 	if c.PublicToken != "" {
 		publisher = &governance.Publisher{Source: gov, Public: githubapi.New(c.PublicToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Hierarchy: c.PublicHierarchyPath, History: c.PublicHistoryPath, Location: c.Location, Interval: c.PollInterval, Logf: log.Printf, Wake: make(chan struct{}, 1)}
@@ -202,6 +207,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	plannerCtx, stopPlanner := context.WithCancel(ctx)
 	plannerDone := make(chan struct{})
 	go func() { defer close(plannerDone); planner.Run(plannerCtx) }()
+	gameDone := make(chan struct{})
+	go func() { defer close(gameDone); game.Run(plannerCtx) }()
 	publisherDone := make(chan struct{})
 	if publisher != nil {
 		go func() { defer close(publisherDone); publisher.Run(plannerCtx) }()
@@ -212,6 +219,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	stopPlanner()
 	<-publisherDone
 	<-plannerDone
+	<-gameDone
 	return nil
 }
 

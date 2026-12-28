@@ -12,6 +12,7 @@ import (
 
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 )
 
@@ -61,6 +62,7 @@ type Handler struct {
 	GovernanceChanged func()
 	CalendarText      func(time.Time, string) string
 	Scripture         ScriptureAPI
+	Provocation       *provocation.Game
 }
 
 func Command(text string) (string, string) {
@@ -72,7 +74,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == ProvocationCommand || c == SolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -155,6 +157,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case ProvocationCommand, SolutionCommand, ProvocationStatusCommand:
+		h.handleProvocation(ctx, cmd, args, actor, name, ps, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
 	case AppointCommand, RemoveRoleCommand:
@@ -168,7 +172,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$actiones* — Exibir comandos.\n"+
 			"*!$monitiones* — Consultar advertências vigentes.\n"+
 			"*!$hierarchia* — Consultar hierarquia institucional.\n"+
-			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n\n"+
+			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n"+
+			"*!$provocatio [disciplina] [dificuldade]* — Desafio intelectual (use ajuda para modalidades).\n"+
+			"*!$solutio* — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
+			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+
 			"*!$no-advertere ID [motivo]* — Revogar uma advertência por ID.\n\n"+

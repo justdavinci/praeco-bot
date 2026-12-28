@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -29,12 +30,13 @@ type file struct {
 }
 
 var disciplines = map[string]string{
-	"grammatica":  "Gramática latina",
-	"logica":      "Lógica",
-	"rhetorica":   "Retórica",
-	"philosophia": "Filosofia",
-	"poetica":     "Poética e literatura",
-	"mathematica": "Matemática",
+	"grammatica":   "Gramática latina",
+	"logica":       "Lógica",
+	"rhetorica":    "Retórica",
+	"philosophia":  "Filosofia",
+	"poetica":      "Poética e literatura",
+	"mathematica":  "Matemática",
+	"curiositates": "Curiosidades e cultura geral",
 }
 var difficulties = map[string]string{
 	"elementaris": "Elementaris — fácil",
@@ -84,6 +86,7 @@ type RepoAPI interface {
 type Repository struct {
 	API                RepoAPI
 	Repo, Branch, Path string
+	CuriositiesPath    string
 }
 
 func (r Repository) Load(ctx context.Context) ([]Question, error) {
@@ -94,23 +97,82 @@ func (r Repository) Load(ctx context.Context) ([]Question, error) {
 	if e != nil {
 		return nil, e
 	}
-	return Parse(f.Content)
+	questions, e := Parse(f.Content)
+	if e != nil {
+		return nil, e
+	}
+	if r.CuriositiesPath == "" || r.CuriositiesPath == r.Path {
+		return questions, nil
+	}
+	extra, e := r.API.GetFile(ctx, r.Repo, r.Branch, r.CuriositiesPath, "")
+	// An optional bank may not exist in other installations. The original bank
+	// remains usable with the previous version of Praeco during an upgrade.
+	if githubapi.IsStatus(e, 404) {
+		return questions, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	curiosities, e := Parse(extra.Content)
+	if e != nil {
+		return nil, e
+	}
+	ids := map[string]bool{}
+	for _, q := range questions {
+		ids[q.ID] = true
+	}
+	for _, q := range curiosities {
+		if q.Discipline != "curiositates" || ids[q.ID] {
+			return nil, fmt.Errorf("invalid or duplicate curiosity ID %q", q.ID)
+		}
+		ids[q.ID] = true
+	}
+	return append(questions, curiosities...), nil
 }
 
-type Filter struct{ Discipline, Difficulty string }
+const (
+	DefaultMinutes = 5
+	MaxMinutes     = 20
+)
+
+var ErrDuration = errors.New("challenge duration must be a whole number of minutes between 1 and 20")
+var minutesRE = regexp.MustCompile(`^([0-9]+)(m|min|minuto|minutos)?$`)
+
+type Filter struct {
+	Discipline, Difficulty string
+	Minutes                int
+}
 
 func (f Filter) Matches(q Question) bool {
 	return (f.Discipline == "" || f.Discipline == q.Discipline) && (f.Difficulty == "" || f.Difficulty == q.Difficulty)
 }
 
-const Help = "⚔️ *PROVOCATIO — modalidades*\n\nDisciplinas: grammatica (ou latinitas), logica, rhetorica, philosophia, poetica, mathematica.\nDificuldades: elementaris (fácil), intermedius (médio), provectus (difícil).\n\nExemplos:\n!$provocatio\n!$provocatio logica\n!$provocatio provectus\n!$provocatio grammatica intermedius\n\n!$solutio — revelar (solicitante, administrador ou Monarca).\n!$provocatio-status — consultar o desafio atual.\nPrazo: 5 minutos."
+const Help = "⚔️ *PROVOCATIO — modalidades*\n\nDisciplinas: grammatica (ou latinitas), logica, rhetorica, philosophia, poetica, mathematica, curiositates (ou curiosidades).\nDificuldades: elementaris (fácil), intermedius (médio), provectus (difícil).\nPrazo: de 1 a 20 minutos; padrão de 5 minutos.\n\nExemplos:\n!$provocatio\n!$provocatio logica\n!$provocatio provectus\n!$provocatio grammatica intermedius 15min\n!$provocatio curiosidades 20min\n\n!$solutio — revelar (solicitante, administrador ou Monarca).\n!$provocatio-status — consultar o desafio atual."
 
 func normalize(s string) string {
 	return strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ç", "c").Replace(strings.ToLower(s))
 }
 func ParseFilter(args string) (Filter, error) {
-	var f Filter
-	for _, a := range strings.Fields(normalize(args)) {
+	f := Filter{Minutes: DefaultMinutes}
+	fields := strings.Fields(normalize(args))
+	hasMinutes := false
+	for i := 0; i < len(fields); i++ {
+		a := fields[i]
+		if m := minutesRE.FindStringSubmatch(a); m != nil {
+			n, e := strconv.Atoi(m[1])
+			if e != nil || n < 1 || n > MaxMinutes || hasMinutes {
+				return Filter{}, ErrDuration
+			}
+			if m[2] == "" && i+1 < len(fields) {
+				switch fields[i+1] {
+				case "m", "min", "minuto", "minutos":
+					i++
+				}
+			}
+			f.Minutes = n
+			hasMinutes = true
+			continue
+		}
 		switch a {
 		case "grammatica", "gramatica", "latinitas", "latim", "latina":
 			a = "grammatica"
@@ -124,6 +186,8 @@ func ParseFilter(args string) (Filter, error) {
 			a = "poetica"
 		case "mathematica", "matematica":
 			a = "mathematica"
+		case "curiositates", "curiosidade", "curiosidades", "curiositas", "cultura-geral":
+			a = "curiositates"
 		case "elementaris", "facil", "iniciante", "basico":
 			a = "elementaris"
 		case "intermedius", "medio", "intermediario":

@@ -14,7 +14,7 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 )
 
-const duration = 5 * time.Minute
+const pendingTTL = 5 * time.Minute
 
 type Sender interface {
 	Connected() bool
@@ -35,6 +35,7 @@ type active struct {
 	Owners                     []string
 	Name, PromptID, SolutionID string
 	Created, Expires           int64
+	Minutes                    int
 	Started, Reveal            bool
 }
 
@@ -47,15 +48,45 @@ func (g *Game) now() time.Time {
 func (g *Game) scope() string { return ledger.Fingerprint(g.Group) }
 func (g *Game) Init() error {
 	_, e := g.DB.Exec(`
- CREATE TABLE IF NOT EXISTS provocation_active(scope TEXT PRIMARY KEY, question TEXT NOT NULL, owners TEXT NOT NULL, name TEXT NOT NULL, prompt_id TEXT NOT NULL, solution_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, reveal INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS provocation_active(scope TEXT PRIMARY KEY, question TEXT NOT NULL, owners TEXT NOT NULL, name TEXT NOT NULL, prompt_id TEXT NOT NULL, solution_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, reveal INTEGER NOT NULL DEFAULT 0, duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20));
  CREATE TABLE IF NOT EXISTS provocation_history(scope TEXT NOT NULL,question_id TEXT NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(scope,question_id));
  `)
+	if e != nil {
+		return e
+	}
+	// Upgrade databases from the fixed-five-minute release without dropping active
+	// challenges or history. SQLite does not support ADD COLUMN IF NOT EXISTS.
+	rows, e := g.DB.Query("PRAGMA table_info(provocation_active)")
+	if e != nil {
+		return e
+	}
+	found := false
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var def sql.NullString
+		if e = rows.Scan(&cid, &name, &typ, &notnull, &def, &pk); e != nil {
+			rows.Close()
+			return e
+		}
+		if name == "duration_minutes" {
+			found = true
+		}
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return e
+	}
+	if !found {
+		_, e = g.DB.Exec("ALTER TABLE provocation_active ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20)")
+	}
 	return e
 }
 func (g *Game) get(ctx context.Context) (*active, error) {
 	var a active
 	var q, owners string
-	e := g.DB.QueryRowContext(ctx, "SELECT question,owners,name,prompt_id,solution_id,created,expires,started,reveal FROM provocation_active WHERE scope=?", g.scope()).Scan(&q, &owners, &a.Name, &a.PromptID, &a.SolutionID, &a.Created, &a.Expires, &a.Started, &a.Reveal)
+	e := g.DB.QueryRowContext(ctx, "SELECT question,owners,name,prompt_id,solution_id,created,expires,started,reveal,duration_minutes FROM provocation_active WHERE scope=?", g.scope()).Scan(&q, &owners, &a.Name, &a.PromptID, &a.SolutionID, &a.Created, &a.Expires, &a.Started, &a.Reveal, &a.Minutes)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -67,6 +98,9 @@ func (g *Game) get(ctx context.Context) (*active, error) {
 	}
 	if e = json.Unmarshal([]byte(owners), &a.Owners); e != nil {
 		return nil, e
+	}
+	if a.Minutes < 1 || a.Minutes > MaxMinutes {
+		return nil, ErrDuration
 	}
 	return &a, nil
 }
@@ -132,9 +166,15 @@ func (g *Game) choose(ctx context.Context, all []Question, f Filter) (Question, 
 	}
 	return options[rand.IntN(len(options))], true, nil
 }
+func deadlineLabel(m int) string {
+	if m == 1 {
+		return "1 minuto"
+	}
+	return fmt.Sprintf("%d minutos", m)
+}
 func (g *Game) prompt(a *active) string {
 	q := a.Question
-	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: 5 minutos.\n\nDiscuta no grupo. O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name)
+	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\nDiscuta no grupo. O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes))
 }
 func (g *Game) solution(a *active) string {
 	q := a.Question
@@ -190,7 +230,7 @@ func (g *Game) advanceLocked(ctx context.Context, a *active) error {
 			return e
 		}
 		defer tx.Rollback()
-		_, e = tx.ExecContext(c, "UPDATE provocation_active SET started=1,expires=? WHERE scope=? AND prompt_id=?", g.now().Add(duration).UnixMilli(), g.scope(), a.PromptID)
+		_, e = tx.ExecContext(c, "UPDATE provocation_active SET started=1,expires=? WHERE scope=? AND prompt_id=?", g.now().Add(time.Duration(a.Minutes)*time.Minute).UnixMilli(), g.scope(), a.PromptID)
 		if e != nil {
 			return e
 		}
@@ -247,6 +287,9 @@ func (g *Game) Start(ctx context.Context, args string, ids []string, name string
 		return Help
 	}
 	f, e := ParseFilter(args)
+	if errors.Is(e, ErrDuration) {
+		return "⏳ Informe um prazo inteiro de 1 a 20 minutos, por exemplo: !$provocatio 15min."
+	}
 	if e != nil {
 		return Help
 	}
@@ -276,8 +319,8 @@ func (g *Game) Start(ctx context.Context, args string, ids []string, name string
 	}
 	owners, _ := json.Marshal(hashes(ids))
 	now := g.now()
-	a = &active{Question: q, Owners: hashes(ids), Name: name, PromptID: g.Sender.NewID(), SolutionID: g.Sender.NewID(), Created: now.UnixMilli(), Expires: now.Add(duration).UnixMilli()}
-	_, e = g.DB.ExecContext(ctx, "INSERT INTO provocation_active(scope,question,owners,name,prompt_id,solution_id,created,expires) VALUES(?,?,?,?,?,?,?,?)", g.scope(), string(qJSON), string(owners), a.Name, a.PromptID, a.SolutionID, a.Created, a.Expires)
+	a = &active{Question: q, Owners: hashes(ids), Name: name, PromptID: g.Sender.NewID(), SolutionID: g.Sender.NewID(), Created: now.UnixMilli(), Expires: now.Add(pendingTTL).UnixMilli(), Minutes: f.Minutes}
+	_, e = g.DB.ExecContext(ctx, "INSERT INTO provocation_active(scope,question,owners,name,prompt_id,solution_id,created,expires,duration_minutes) VALUES(?,?,?,?,?,?,?,?,?)", g.scope(), string(qJSON), string(owners), a.Name, a.PromptID, a.SolutionID, a.Created, a.Expires, a.Minutes)
 	if e != nil {
 		g.log(e)
 		return "Não foi possível registrar o desafio."

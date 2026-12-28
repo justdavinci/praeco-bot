@@ -11,18 +11,18 @@ import (
 )
 
 type Config struct {
-	Name, GroupJID, DataDir                                     string
-	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken       string
-	AdminRepo, AdminBranch, AdminToken                          string
-	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath string
-	PublicToken, PublicHierarchyPath, PublicHistoryPath         string
-	PollInterval                                                time.Duration
-	MaxWarnings                                                 int
-	UserCooldown, FailurePause                                  time.Duration
-	FailureThreshold, MentionDailyLimit                         int
-	Typing                                                      bool
-	Location                                                    *time.Location
-	AnnounceExisting, AnnounceEdits                             bool
+	Name, GroupJID, DataDir                                                      string
+	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken                        string
+	AdminRepo, AdminBranch, AdminToken                                           string
+	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath, CuriositiesPath string
+	PublicToken, PublicHierarchyPath, PublicHistoryPath                          string
+	PollInterval                                                                 time.Duration
+	MaxWarnings                                                                  int
+	UserCooldown, FailurePause                                                   time.Duration
+	FailureThreshold, MentionDailyLimit                                          int
+	Typing                                                                       bool
+	Location                                                                     *time.Location
+	AnnounceExisting, AnnounceEdits                                              bool
 }
 
 func env(key, fallback string) string {
@@ -59,6 +59,7 @@ func Load(run bool) (Config, error) {
 		CalendarPath:        env("PRAECO_CALENDAR_PATH", "CALENDARIO.md"),
 		GovernancePath:      env("PRAECO_GOVERNANCE_PATH", "GOVERNANCA.json"),
 		ProvocationsPath:    env("PRAECO_PROVOCATIONS_PATH", "PROVOCATIONES.json"),
+		CuriositiesPath:     env("PRAECO_CURIOSITIES_PATH", "CURIOSITATES.json"),
 		PublicToken:         env("PRAECO_PUBLIC_TOKEN", ""),
 		PublicHierarchyPath: env("PRAECO_PUBLIC_HIERARCHY_PATH", "HIERARQUIA.md"),
 		PublicHistoryPath:   env("PRAECO_PUBLIC_HISTORY_PATH", "HISTORICO_NOMEACOES.md"),
@@ -84,7 +85,7 @@ func Load(run bool) (Config, error) {
 	if !strings.HasSuffix(c.GroupJID, "@g.us") {
 		return c, errors.New("PRAECO_GROUP_JID must be a WhatsApp group JID; use 'praeco groups'")
 	}
-	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.ProvocationsPath, c.PublicHierarchyPath, c.PublicHistoryPath} {
+	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.ProvocationsPath, c.CuriositiesPath, c.PublicHierarchyPath, c.PublicHistoryPath} {
 		if v == "" || strings.ContainsAny(v, "\r\n") || strings.HasPrefix(v, "/") {
 			return c, errors.New("invalid repository path or branch")
 		}
@@ -94,7 +95,7 @@ func Load(run bool) (Config, error) {
 			}
 		}
 	}
-	if c.ProvocationsPath == c.GovernancePath || c.ProvocationsPath == c.NoticesPath || c.ProvocationsPath == "ADVERTENCIAS.json" || c.ProvocationsPath == "ADVERTENCIAS.md" || c.NoticesPath == c.GovernancePath || c.NoticesPath == "ADVERTENCIAS.json" || c.NoticesPath == "ADVERTENCIAS.md" || c.GovernancePath == "ADVERTENCIAS.json" || c.GovernancePath == "ADVERTENCIAS.md" || c.MonitorPath == c.CalendarPath {
+	if c.CuriositiesPath == c.ProvocationsPath || c.CuriositiesPath == c.GovernancePath || c.CuriositiesPath == c.NoticesPath || c.CuriositiesPath == "ADVERTENCIAS.json" || c.CuriositiesPath == "ADVERTENCIAS.md" || c.ProvocationsPath == c.GovernancePath || c.ProvocationsPath == c.NoticesPath || c.ProvocationsPath == "ADVERTENCIAS.json" || c.ProvocationsPath == "ADVERTENCIAS.md" || c.NoticesPath == c.GovernancePath || c.NoticesPath == "ADVERTENCIAS.json" || c.NoticesPath == "ADVERTENCIAS.md" || c.GovernancePath == "ADVERTENCIAS.json" || c.GovernancePath == "ADVERTENCIAS.md" || c.MonitorPath == c.CalendarPath {
 		return c, errors.New("repository paths must be distinct")
 	}
 	if c.PublicToken != "" {

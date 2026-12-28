@@ -173,7 +173,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$monitiones* — Consultar advertências vigentes.\n"+
 			"*!$hierarchia* — Consultar hierarquia institucional.\n"+
 			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n"+
-			"*!$provocatio [disciplina] [dificuldade]* — Desafio intelectual (use ajuda para modalidades).\n"+
+			"*!$provocatio [disciplina] [dificuldade] [tempo]* — Desafio intelectual (use ajuda para modalidades).\n"+
 			"*!$solutio* — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
 			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+
 			"*Administradores*\n"+

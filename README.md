@@ -342,19 +342,26 @@ The bot supports one active challenge in the configured group. The question bank
 answer keys live **only in the private administration repository**. Set
 `PRAECO_PROVOCATIONS_PATH` (default `PROVOCATIONES.json`) to its path. If the file
 is missing or invalid, challenges are unavailable but other features continue to work.
+A separate optional private file, `PRAECO_CURIOSITIES_PATH` (default
+`CURIOSITATES.json`), holds general-knowledge questions with discipline
+`curiositates`. Older deployments can keep reading the original bank until
+upgraded; if the optional file does not exist, normal challenges still work.
 No AI API is called; new exercises are loaded directly from the private repository.
 
 - `!$provocatio` — random challenge.
 - `!$provocatio logica` — filter by subject.
 - `!$provocatio provectus` — filter by difficulty.
 - `!$provocatio grammatica intermedius` — combine filters in either order.
+- `!$provocatio curiosidades` — choose a general-knowledge question.
+- `!$provocatio logica intermedius 15min` — choose a 15-minute deadline.
+- `!$provocatio 20` / `!$provocatio 20m` / `!$provocatio 20 minutos` — set the deadline for a random question.
 - `!$provocatio ajuda` — list all subjects and difficulty levels.
 - `!$provocatio-status` — view the active challenge and remaining time.
 - `!$solutio` — reveal the answer and close the challenge. Only the original requester
   (verified account aliases), a WhatsApp group administrator, or the current verified
   monarch can reveal early.
 
-The timer starts at confirmed question delivery and lasts five minutes. At expiry the
+The timer starts at confirmed question delivery and lasts the requested integer number of minutes (1–20; default five). The duration is stored with the active challenge and survives restarts; the old database schema is migrated in place. At expiry the
 solution is automatically sent, subject to the existing delivery safeguards. If the bot
 is offline or suspended, a delivered question's solution waits until sending is permitted;
 an unconfirmed question expires without sending a separate solution. Active challenge
@@ -380,7 +387,7 @@ Example private file schema (add questions with stable unique IDs):
 ```
 
 Allowed disciplines: `grammatica` (alias `latinitas` / `latim`), `logica`,
-`rhetorica`, `philosophia`, `poetica`, `mathematica`. Difficulty keys:
+`rhetorica`, `philosophia`, `poetica`, `mathematica`, `curiositates` (alias `curiosidades`). Difficulty keys:
 `elementaris`, `intermedius`, `provectus` (Portuguese aliases `fácil`, `médio`,
 `difícil`, `iniciante`, `intermediário`, `avançado`). A question can include an
 optional `fonte` string, shown with its solution. Keep copyrighted books themselves

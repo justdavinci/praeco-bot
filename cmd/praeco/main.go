@@ -181,7 +181,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err = planner.Init(); err != nil {
 		return err
 	}
-	game := &provocation.Game{DB: db, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.ProvocationsPath}, Sender: wa, Group: group.String(), Logf: log.Printf}
+	game := &provocation.Game{DB: db, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.ProvocationsPath, CuriositiesPath: c.CuriositiesPath}, Sender: wa, Group: group.String(), Logf: log.Printf}
 	if err = game.Init(); err != nil {
 		return err
 	}

@@ -34,6 +34,7 @@ type Scheduler struct {
 	Repo, Branch, Path, Group, Name string
 	Location                        *time.Location
 	Interval                        time.Duration
+	MentionDailyLimit               int
 	Sender                          Sender
 	Logf                            func(string, ...any)
 	Wake                            chan struct{}
@@ -49,6 +50,12 @@ func (s *Scheduler) Init() error {
         scope TEXT NOT NULL, job_key TEXT NOT NULL, message_id TEXT NOT NULL,
         mention_all INTEGER NOT NULL, sent_at INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(scope,job_key));`)
+	if e == nil {
+		_, e = s.DB.Exec(`CREATE TABLE IF NOT EXISTS mention_reservations(scope TEXT NOT NULL,job_key TEXT NOT NULL,reserved_at INTEGER NOT NULL,PRIMARY KEY(scope,job_key));`)
+		if e == nil {
+			_, e = s.DB.Exec(`INSERT OR IGNORE INTO mention_reservations SELECT scope,job_key,sent_at FROM scheduled_delivery WHERE mention_all=1 AND sent_at>0`)
+		}
+	}
 	if s.Wake == nil {
 		s.Wake = make(chan struct{}, 1)
 	}
@@ -98,13 +105,45 @@ func (s *Scheduler) reserve(ctx context.Context, j job, now time.Time) (string, 
 		all = all && j.all
 	}
 	if all {
-		var latest int64
-		e = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(sent_at),0) FROM scheduled_delivery WHERE scope=? AND mention_all=1", scope).Scan(&latest)
-		if e != nil {
+		var own int64
+		e = tx.QueryRowContext(ctx, "SELECT reserved_at FROM mention_reservations WHERE scope=? AND job_key=?", scope, j.key).Scan(&own)
+		if e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return "", false, false, e
 		}
-		if latest > 0 && now.Sub(time.Unix(latest, 0)) < mentionCooldown {
-			all = false
+		if errors.Is(e, sql.ErrNoRows) {
+			loc := s.Location
+			if loc == nil {
+				loc = time.UTC
+			}
+			local := now.In(loc)
+			start := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+			var latest int64
+			var count int
+			e = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(reserved_at),0),COALESCE(SUM(CASE WHEN reserved_at>=? AND reserved_at<? THEN 1 ELSE 0 END),0) FROM mention_reservations WHERE scope=?", start.Unix(), start.AddDate(0, 0, 1).Unix(), scope).Scan(&latest, &count)
+			if e != nil {
+				return "", false, false, e
+			}
+			limit := s.MentionDailyLimit
+			if limit <= 0 {
+				limit = 3
+			}
+			if count >= limit || (latest > 0 && now.Sub(time.Unix(latest, 0)) < mentionCooldown) {
+				all = false
+			}
+			if all {
+				if _, e = tx.ExecContext(ctx, "INSERT INTO mention_reservations VALUES(?,?,?)", scope, j.key, now.Unix()); e != nil {
+					return "", false, false, e
+				}
+			}
+		} else {
+			// Do not carry an old collective-mention reservation into a new local day.
+			loc := s.Location
+			if loc == nil {
+				loc = time.UTC
+			}
+			if time.Unix(own, 0).In(loc).Format("2006-01-02") != now.In(loc).Format("2006-01-02") {
+				all = false
+			}
 		}
 	}
 	if existing {

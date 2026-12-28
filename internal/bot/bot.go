@@ -119,12 +119,22 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	ps, err := h.API.Participants(ctx)
 	if err != nil {
 		logf("group authorization failed: %v", err)
-		reply("Não foi possível verificar as permissões do grupo. Tente novamente.", "")
+		// Do not send unsolicited replies when group membership cannot be verified.
 		return
 	}
 	actor, ok := match(m.SenderIDs, ps)
 	if !ok {
 		return
+	}
+	if a, ok := h.API.(interface {
+		Admit(context.Context, Message, Participant) bool
+	}); ok && !a.Admit(ctx, m, actor) {
+		return
+	}
+	if a, ok := h.API.(interface {
+		BeginTyping(context.Context, string) func()
+	}); ok {
+		defer a.BeginTyping(ctx, m.Chat)()
 	}
 	if (cmd == WarnCommand || cmd == RevokeCommand) && !actor.Admin {
 		reply("🔒 Este comando é exclusivo dos administradores do grupo.", "")

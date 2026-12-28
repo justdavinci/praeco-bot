@@ -286,3 +286,52 @@ Every current group member may use `!$scriptura` (also listed in `!$actiones`) t
 Names and abbreviations are case-insensitive, including those containing accents. `Jo` refers to John's Gospel, while `Jó` or `Job` refers to the book of Job. The chapter and verse are required; ranges may contain up to ten verses. Numbering follows this Vulgate edition (e.g., some Psalm numbers differ from modern translations). The 73-book catalog uses Emendatio's API identifiers, including the extended Catholic books Esther and Daniel.
 
 The source is [Emendatio](https://emendatio.reverdin.eu/pt/bibles/pt-figueiredo-1791/), António Pereira de Figueiredo's historical Portuguese translation, catalogued as CC0. The bot fetches only the requested chapter, selects the requested verse(s), preserves the text's original spelling, adds the reference and source, and caches up to 128 chapters for 24 hours. No token is needed. Invalid references, merged/empty verses and unavailable API responses are handled without fabricating text. The lookup never modifies any repository.
+
+## Delivery safeguards and emergency controls
+
+Praeco uses the unofficial whatsmeow client. WhatsApp may restrict or terminate an account
+for unauthorized clients or automation regardless of these safeguards. Nothing here
+guarantees protection against suspension. Use authorized platform integrations where available;
+do not use this bot for unsolicited messaging, scraping or mass outreach. Stop the service
+and review account restrictions in the official application if WhatsApp reports a restriction.
+
+| Optional setting | Default | Behavior |
+| --- | --- | --- |
+| `PRAECO_TYPING` | `true` | Shows real composing presence while a verified command is being processed or an outgoing message is being prepared, then clears it. No artificial typing waits or simulated human behavior. |
+| `PRAECO_USER_COOLDOWN` | `4s` | One accepted normal command per verified member per interval, shared across private/group chats and known PN/LID aliases. Rejected commands are silent; 0s disables the cooldown. |
+| `PRAECO_MENTION_DAILY_LIMIT` | `3` | At most this many collective notice/reminder reservations per local calendar day. Additional notices are sent without collective mentions. The existing 5-minute collective mention cooldown remains. A failed collective send still reserves a slot; retrying the same notice does not consume another. |
+| `PRAECO_FAILURE_THRESHOLD` | `3` | Consecutive ordinary delivery failures before the automatic circuit pauses. |
+| `PRAECO_FAILURE_PAUSE` | `15m` | Automatic pause duration. A successful delivery after expiry clears the ordinary failure count. |
+
+A bounded FIFO queue serializes outbound messages from commands, announcements and
+scheduled notices; it does not impose a global message-rate cap or an artificial inter-message
+delay. Duplicate verified inbound events and acknowledged outbound message IDs are recorded
+locally. Inbound event IDs expire after 48h; the existing persisted announcement/job IDs
+also remain stable across retries. Delivery cannot be guaranteed exactly once if the process
+crashes between WhatsApp's acknowledgement and the local database write.
+
+The current monarch, verified against the private governance register and live group
+membership, can send these commands **only in the bot's private chat**. They are not
+shown in the group help or regular private secretariat help:
+
+- `!$siste` — suspend normal commands, automated notices and outbound messages.
+- `!$resume` — remove manual suspension only.
+- `!$status` — view safety status privately.
+
+Manual suspension survives container restarts. The control acknowledgement/status is
+the only exception to the manual suspension; it cannot bypass automatic or platform
+restrictions. Already-in-flight operations cannot be recalled, unsent announcements may
+remain pending, and scheduled reminders past their existing grace period expire.
+
+Explicit platform denials (including rate-over-limit, forbidden delivery or permanent
+disconnect) latch a persistent safety block, disconnect the client, and prevent service
+startup from reconnecting. The monarch cannot clear it via chat; do not automatically
+re-pair or switch accounts to bypass it. Review the account in the official application
+and stop unauthorized automation. Inspect the state without connecting to WhatsApp:
+
+```bash
+docker compose run --rm praeco safety-status
+```
+
+All protection state is kept in the existing private Docker data volume. Do not delete
+the volume to circumvent the block. No new GitHub permissions or tokens are required.

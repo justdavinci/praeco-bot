@@ -148,3 +148,37 @@ func TestCalendar(t *testing.T) {
 		t.Fatal("duplicate activity accepted")
 	}
 }
+
+func TestDailyMentionReservations(t *testing.T) {
+	ctx := context.Background()
+	db, e := sql.Open("sqlite3", t.TempDir()+"/state.sqlite")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	loc := time.FixedZone("local", -3*3600)
+	s := &Scheduler{DB: db, Notices: &Store{}, Sender: &senderFake{}, Location: loc, MentionDailyLimit: 2}
+	if e = s.Init(); e != nil {
+		t.Fatal(e)
+	}
+	now := time.Date(2026, 12, 28, 22, 0, 0, 0, loc)
+	reserve := func(key string, at time.Time, want bool) {
+		t.Helper()
+		_, all, _, e := s.reserve(ctx, job{key: key, all: true}, at)
+		if e != nil || all != want {
+			t.Fatalf("%s: all=%t err=%v", key, all, e)
+		}
+	}
+	reserve("first", now, true)
+	reserve("early", now.Add(time.Minute), false)
+	reserve("second", now.Add(10*time.Minute), true)
+	reserve("third", now.Add(20*time.Minute), false)
+	// Reservations, even for failed attempts, survive a restart.
+	if e = s.Init(); e != nil {
+		t.Fatal(e)
+	}
+	reserve("second", now.Add(30*time.Minute), true)
+	reserve("fourth", now.Add(40*time.Minute), false)
+	reserve("tomorrow", now.Add(3*time.Hour), true)
+	reserve("first", now.Add(3*time.Hour), false)
+}

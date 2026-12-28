@@ -64,6 +64,19 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 	if !ok || !matches([]string{m.Chat}, actor) {
 		return
 	}
+	if cmd != IdentityCommand && !actor.Admin {
+		return
+	}
+	if a, ok := h.API.(interface {
+		Admit(context.Context, Message, Participant) bool
+	}); ok && !a.Admit(ctx, m, actor) {
+		return
+	}
+	if a, ok := h.API.(interface {
+		BeginTyping(context.Context, string) func()
+	}); ok {
+		defer a.BeginTyping(ctx, m.Chat)()
+	}
 	// Identity retrieval reveals only the querying member's own aliases.
 	if cmd == IdentityCommand {
 		reply("🔐 *IDENTITAS*\n\nSeus identificadores verificados:\n" + strings.Join(actor.IDs, "\n") + "\n\nCompartilhe apenas com a administração responsável pela governança.")

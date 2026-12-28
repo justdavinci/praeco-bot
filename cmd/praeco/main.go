@@ -19,6 +19,7 @@ import (
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/safety"
 	"github.com/justdavinci/praeco-bot/internal/schedule"
 	"github.com/justdavinci/praeco-bot/internal/scripture"
 	"github.com/justdavinci/praeco-bot/internal/updates"
@@ -153,10 +154,29 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	wa := &bot.WhatsApp{Client: cli, Group: group}
+	guard, err := safety.New(db, c.UserCooldown, c.FailureThreshold, c.FailurePause)
+	if err != nil {
+		return err
+	}
+	safetyState, err := guard.Status(ctx)
+	if err != nil {
+		return err
+	}
+	if safetyState.Hard {
+		log.Printf("Persistent WhatsApp safety block: %s. Service will not connect; review account in official app.", safetyState.Reason)
+		<-ctx.Done()
+		return nil
+	}
+	cli.AutoReconnectHook = func(error) bool {
+		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		st, e := guard.Status(c)
+		return e == nil && !st.Hard
+	}
+	wa := &bot.WhatsApp{Client: cli, Group: group, Guard: guard, Queue: safety.NewQueue(ctx, guard), Typing: c.Typing}
 	gov := &governance.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.GovernancePath}
 	notices := &schedule.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.NoticesPath, Location: c.Location}
-	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, Sender: wa, Logf: log.Printf}
+	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, MentionDailyLimit: c.MentionDailyLimit, Sender: wa, Logf: log.Printf}
 	if err = planner.Init(); err != nil {
 		return err
 	}
@@ -202,8 +222,8 @@ func main() {
 	if len(os.Args) > 1 {
 		mode = os.Args[1]
 	}
-	if len(os.Args) > 2 || (mode != "pair" && mode != "groups" && mode != "run") {
-		fmt.Fprintln(os.Stderr, "Usage: praeco [pair|groups|run]")
+	if len(os.Args) > 2 || (mode != "pair" && mode != "groups" && mode != "run" && mode != "safety-status") {
+		fmt.Fprintln(os.Stderr, "Usage: praeco [pair|groups|run|safety-status]")
 		os.Exit(2)
 	}
 	c, err := config.Load(mode == "run")
@@ -215,6 +235,28 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if mode == "safety-status" {
+		dsn, e := sqliteDSN(c.DataDir, "state.sqlite")
+		if e != nil {
+			log.Fatal(e)
+		}
+		db, e := sql.Open("sqlite3", dsn)
+		if e != nil {
+			log.Fatal(e)
+		}
+		db.SetMaxOpenConns(1)
+		defer db.Close()
+		guard, e := safety.New(db, 4*time.Second, 3, 15*time.Minute)
+		if e != nil {
+			log.Fatal(e)
+		}
+		st, e := guard.Status(ctx)
+		if e != nil {
+			log.Fatal(e)
+		}
+		fmt.Println(st.String())
+		return
+	}
 	cli, container, err := openWhatsApp(ctx, c)
 	if err != nil {
 		log.Fatal(err)

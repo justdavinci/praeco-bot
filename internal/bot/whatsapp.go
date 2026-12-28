@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"log"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/safety"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
@@ -19,13 +20,94 @@ import (
 )
 
 type WhatsApp struct {
-	Client *whatsmeow.Client
-	Group  types.JID
-	sendMu sync.Mutex
+	Client      *whatsmeow.Client
+	Group       types.JID
+	Guard       *safety.Guard
+	Queue       *safety.Queue
+	Typing      bool
+	typingMu    sync.Mutex
+	typingCount map[string]int
 }
 
-func (w *WhatsApp) Connected() bool { return w.Client.IsConnected() && w.Client.IsLoggedIn() }
-func (w *WhatsApp) NewID() string   { return string(w.Client.GenerateMessageID()) }
+func (w *WhatsApp) transportConnected() bool { return w.Client.IsConnected() && w.Client.IsLoggedIn() }
+func (w *WhatsApp) Connected() bool {
+	if !w.transportConnected() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return w.Guard.Check(ctx, false) == nil
+}
+func (w *WhatsApp) Admit(ctx context.Context, m Message, p Participant) bool {
+	ok, e := w.Guard.Admit(ctx, m.Chat, m.ID, p.IDs, false, time.Now())
+	if e != nil {
+		log.Printf("command admission failed: %v", e)
+	}
+	return ok
+}
+func (w *WhatsApp) BeginTyping(ctx context.Context, chat string) func() {
+	noop := func() {}
+	if !w.Typing || !w.transportConnected() || w.Guard.Check(ctx, false) != nil {
+		return noop
+	}
+	jid, e := types.ParseJID(chat)
+	if e != nil {
+		return noop
+	}
+	w.typingMu.Lock()
+	if w.typingCount == nil {
+		w.typingCount = map[string]int{}
+	}
+	if w.typingCount[chat] == 0 {
+		c, cancel := context.WithTimeout(ctx, 2*time.Second)
+		e = w.Client.SendChatPresence(c, jid, types.ChatPresenceComposing, types.ChatPresenceMediaText)
+		cancel()
+		if e != nil {
+			w.typingMu.Unlock()
+			w.restriction(e)
+			return noop
+		}
+	}
+	w.typingCount[chat]++
+	w.typingMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			w.typingMu.Lock()
+			defer w.typingMu.Unlock()
+			w.typingCount[chat]--
+			if w.typingCount[chat] == 0 {
+				delete(w.typingCount, chat)
+				if w.transportConnected() {
+					c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+					defer cancel()
+					e := w.Client.SendChatPresence(c, jid, types.ChatPresencePaused, types.ChatPresenceMediaText)
+					if e != nil {
+						w.restriction(e)
+					}
+				}
+			}
+		})
+	}
+}
+func (w *WhatsApp) restriction(e error) bool {
+	restricted := errors.Is(e, whatsmeow.ErrIQRateOverLimit) || errors.Is(e, whatsmeow.ErrAppStateRateLimited) || errors.Is(e, whatsmeow.ErrIQForbidden) || errors.Is(e, whatsmeow.ErrNotLoggedIn) || errors.Is(e, whatsmeow.ErrNoPermissionInGroup)
+	if restricted {
+		w.hold("WhatsApp rejected or restricted operation")
+	}
+	return restricted
+}
+func (w *WhatsApp) hold(reason string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if e := w.Guard.Hold(ctx, reason); e != nil {
+		log.Printf("failed to persist WhatsApp safety block: %v", e)
+	}
+	log.Printf("WhatsApp safety block: %s; stop service and review account in official app", reason)
+	// Disconnect outside the event callback and do not automatically re-pair.
+	go w.Client.Disconnect()
+}
+func (w *WhatsApp) NewID() string { return string(w.Client.GenerateMessageID()) }
 func (w *WhatsApp) Send(ctx context.Context, text, id string) error {
 	return w.send(ctx, w.Group, text, id, nil)
 }
@@ -85,12 +167,26 @@ func (w *WhatsApp) SendNotice(ctx context.Context, text, id string, all bool) er
 	return nil
 }
 func (w *WhatsApp) send(ctx context.Context, chat types.JID, text, id string, mentions []string) error {
-	w.sendMu.Lock()
-	defer w.sendMu.Unlock()
+	return w.enqueue(ctx, chat, text, id, mentions, false)
+}
+func (w *WhatsApp) enqueue(ctx context.Context, chat types.JID, text, id string, mentions []string, control bool) error {
+	return w.Queue.Send(safety.Job{Context: ctx, Chat: chat.String(), ID: id, Control: control, Restriction: w.restriction, Send: func(c context.Context) error {
+		if e := w.Guard.Check(c, control); e != nil {
+			return e
+		}
+		done := w.BeginTyping(c, chat.String())
+		defer done()
+		if e := w.Guard.Check(c, control); e != nil {
+			return e
+		}
+		return w.sendDirect(c, chat, text, id, mentions)
+	}})
+}
+func (w *WhatsApp) sendDirect(ctx context.Context, chat types.JID, text, id string, mentions []string) error {
 	if e := ctx.Err(); e != nil {
 		return e
 	}
-	if !w.Connected() {
+	if !w.transportConnected() {
 		return errors.New("WhatsApp not connected")
 	}
 	msg := &waE2E.Message{Conversation: proto.String(text)}
@@ -127,11 +223,12 @@ func ids(jids ...types.JID) []string {
 	return out
 }
 func (w *WhatsApp) Participants(ctx context.Context) ([]Participant, error) {
-	if !w.Connected() {
+	if !w.transportConnected() {
 		return nil, errors.New("WhatsApp not connected")
 	}
 	group, err := w.Client.GetGroupInfo(ctx, w.Group)
 	if err != nil {
+		w.restriction(err)
 		return nil, err
 	}
 	if group == nil || group.JID.ToNonAD() != w.Group.ToNonAD() {
@@ -186,6 +283,20 @@ func (w *WhatsApp) Participants(ctx context.Context) ([]Participant, error) {
 func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandler) uint32 {
 	started := time.Now()
 	q := make(chan Message, 128)
+	controls := make(chan Message, 16)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case m := <-controls:
+				c, cancel := context.WithTimeout(ctx, 30*time.Second)
+				cmd, _ := Command(m.Text)
+				w.control(c, h, m, cmd)
+				cancel()
+			}
+		}
+	}()
 	go func() {
 		for {
 			select {
@@ -193,7 +304,9 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 				return
 			case m := <-q:
 				commandCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-				if m.Private {
+				if w.Guard.Check(commandCtx, false) != nil {
+					// No mutation or response while suspended.
+				} else if m.Private {
 					if private != nil {
 						private.Handle(commandCtx, m)
 					}
@@ -236,12 +349,16 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 				}
 			}
 			cmd, _ := Command(text)
-			if (e.Info.IsGroup && !Known(cmd)) || (!e.Info.IsGroup && !PrivateKnown(cmd)) {
+			if (e.Info.IsGroup && !Known(cmd)) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
 			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			target := q
+			if m.Private && controlKnown(cmd) {
+				target = controls
+			}
 			select {
-			case q <- m:
+			case target <- m:
 			case <-ctx.Done():
 			default:
 				log.Printf("command queue full; command not processed")
@@ -250,8 +367,8 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			log.Printf("WhatsApp connected")
 		case *events.Disconnected:
 			log.Printf("WhatsApp disconnected; pending announcements remain queued")
-		case *events.LoggedOut:
-			log.Printf("WhatsApp session logged out; manual re-pairing required")
+		case events.PermanentDisconnect:
+			w.hold(fmt.Sprintf("WhatsApp permanent disconnect (%T)", e))
 		}
 	})
 }

@@ -18,6 +18,9 @@ type Config struct {
 	PublicToken, PublicHierarchyPath, PublicHistoryPath   string
 	PollInterval                                          time.Duration
 	MaxWarnings                                           int
+	UserCooldown, FailurePause                            time.Duration
+	FailureThreshold, MentionDailyLimit                   int
+	Typing                                                bool
 	Location                                              *time.Location
 	AnnounceExisting, AnnounceEdits                       bool
 }
@@ -110,6 +113,26 @@ func Load(run bool) (Config, error) {
 	c.Location, err = time.LoadLocation(env("PRAECO_TIMEZONE", "America/Sao_Paulo"))
 	if err != nil {
 		return c, fmt.Errorf("invalid PRAECO_TIMEZONE: %w", err)
+	}
+	c.UserCooldown, err = time.ParseDuration(env("PRAECO_USER_COOLDOWN", "4s"))
+	if err != nil || c.UserCooldown < 0 || c.UserCooldown > time.Hour {
+		return c, errors.New("PRAECO_USER_COOLDOWN must be between 0s and 1h")
+	}
+	c.FailurePause, err = time.ParseDuration(env("PRAECO_FAILURE_PAUSE", "15m"))
+	if err != nil || c.FailurePause < time.Minute {
+		return c, errors.New("PRAECO_FAILURE_PAUSE must be at least 1m")
+	}
+	c.FailureThreshold, err = strconv.Atoi(env("PRAECO_FAILURE_THRESHOLD", "3"))
+	if err != nil || c.FailureThreshold < 1 || c.FailureThreshold > 20 {
+		return c, errors.New("PRAECO_FAILURE_THRESHOLD must be between 1 and 20")
+	}
+	c.MentionDailyLimit, err = strconv.Atoi(env("PRAECO_MENTION_DAILY_LIMIT", "3"))
+	if err != nil || c.MentionDailyLimit < 1 || c.MentionDailyLimit > 100 {
+		return c, errors.New("PRAECO_MENTION_DAILY_LIMIT must be between 1 and 100")
+	}
+	c.Typing, err = boolEnv("PRAECO_TYPING", true)
+	if err != nil {
+		return c, err
 	}
 	c.AnnounceExisting, err = boolEnv("PRAECO_ANNOUNCE_EXISTING", false)
 	if err != nil {

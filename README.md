@@ -88,6 +88,7 @@ Command names and responses are in Portuguese/Latin.
 | `!$actiones` | Any group member | Show commands |
 | `!$monitiones` | Any group member | List current warnings for group members |
 | `!$hierarchia` | Any group member | Show the institutional hierarchy |
+| `!$scriptura` | Any group member | Guide to biblical books and verse lookup |
 | `!$advertere @membro motivo` | Group administrator | Issue a warning using a real WhatsApp mention |
 | `!$no-advertere M-ID [motivo]` | Group administrator | Revoke a specific warning by its complete ID |
 
@@ -269,3 +270,19 @@ To enable public publication, create a separate fine-grained GitHub token scoped
 The bot generates `HIERARQUIA.md` (current role holders) and `HISTORICO_NOMEACOES.md` (the recorded appointments and removals, including institutional display names, role, date and monarch) in the monitored repository and branch. Override the paths with `PRAECO_PUBLIC_HIERARCHY_PATH` and `PRAECO_PUBLIC_HISTORY_PATH` only if desired. These are generated files, not inputs; keep them distinct from the calendar and changelog. Confirm that the institutional names and historical entries are appropriate for public disclosure before enabling. Raw WhatsApp identifiers, member keys, event hashes, warnings and the private file itself are never copied into these files.
 
 Every successful appointment or removal requests an immediate synchronization. A background reconciliation also runs at startup and the configured polling interval, so manual changes to the authorized private governance file and failed pushes are recovered. Both public documents are updated together in a single non-forced Git commit, only if the contents changed. The private governance remains authoritative: separate repositories cannot be updated atomically together, so public documents may be briefly outdated when an API call, token or branch protection prevents publication. Public-sync failures are logged and retried; they do not undo an already-recorded appointment. Existing public documents are replaced by the canonical projection, and historical decisions are not fabricated before the private decision log began. Ordinary previous revisions remain in Git history. The bot writes no website files and does not alter `ATUALIZACOES.md` for these publications.
+
+### Scripture lookup
+
+Every current group member may use `!$scriptura` (also listed in `!$actiones`) to display all 73 Catholic biblical books, their Portuguese abbreviations and chapter counts, along with verse lookup instructions. The lookup command is `!$verbum`:
+
+```text
+!$verbum jo 3,16
+!$verbum JO 3:16
+!$verbum João 3,16-18
+!$verbum 1 Coríntios 13,4
+!$verbum Jó 1,1
+```
+
+Names and abbreviations are case-insensitive, including those containing accents. `Jo` refers to John's Gospel, while `Jó` or `Job` refers to the book of Job. The chapter and verse are required; ranges may contain up to ten verses. Numbering follows this Vulgate edition (e.g., some Psalm numbers differ from modern translations). The 73-book catalog uses Emendatio's API identifiers, including the extended Catholic books Esther and Daniel.
+
+The source is [Emendatio](https://emendatio.reverdin.eu/pt/bibles/pt-figueiredo-1791/), António Pereira de Figueiredo's historical Portuguese translation, catalogued as CC0. The bot fetches only the requested chapter, selects the requested verse(s), preserves the text's original spelling, adds the reference and source, and caches up to 128 chapters for 24 hours. No token is needed. Invalid references, merged/empty verses and unavailable API responses are handled without fabricating text. The lookup never modifies any repository.

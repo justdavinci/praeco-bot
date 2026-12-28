@@ -20,6 +20,7 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/schedule"
+	"github.com/justdavinci/praeco-bot/internal/scripture"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal/v3"
@@ -161,7 +162,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: scripture.New()}
 	var publisher *governance.Publisher
 	if c.PublicToken != "" {
 		publisher = &governance.Publisher{Source: gov, Public: githubapi.New(c.PublicToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Hierarchy: c.PublicHierarchyPath, History: c.PublicHistoryPath, Location: c.Location, Interval: c.PollInterval, Logf: log.Printf, Wake: make(chan struct{}, 1)}

@@ -70,7 +70,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand
+	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -143,6 +143,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case AppointCommand, RemoveRoleCommand:
+		h.changeRole(ctx, m, cmd, args, event, now, zone, reply, logf)
 	case HelpCommand:
 		if args != "" {
 			reply("Uso: "+HelpCommand, "")

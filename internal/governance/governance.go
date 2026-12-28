@@ -22,6 +22,7 @@ type Roster struct {
 	Director       string            `json:"diretor"`
 	Editorial      []string          `json:"conselho_editorial"`
 	Members        map[string]Member `json:"membros"`
+	Decisions      []Decision        `json:"historico_nomeacoes,omitempty"`
 }
 
 func Parse(data []byte) (Roster, error) {
@@ -64,6 +65,9 @@ func Parse(data []byte) (Roster, error) {
 		if _, ok := g.Members[g.Director]; !ok {
 			return Roster{}, errors.New("invalid director")
 		}
+	}
+	if err := validateDecisions(g.Decisions); err != nil {
+		return Roster{}, err
 	}
 	return g, nil
 }

@@ -231,7 +231,7 @@ The private governance file can be initialized with the following structure. Use
 
 The monarch must use a verified WhatsApp identity. Send `!$identitas` in the bot's private chat from the monarch's account to obtain the aliases; put the returned values in `whatsapp_ids`. All role references must point to entries in `membros`. For other roles the display names suffice unless identity mapping is wanted. A vacant director or empty councils are allowed.
 
-Do not commit this file to the public code repository. `!$hierarchia` displays only roles and names to group members; identifiers stay private. The bot authorizes warning issuance using WhatsApp administrator status as before, additionally reads governance at the exact administrative commit it will modify, and checks the monarch against live participant aliases. Missing, invalid, ambiguous or unresolvable monarch identity **blocks all new warnings** until corrected; revocations remain available. A concurrent change to the administrative branch triggers a fresh governance check. A valid monarch cannot receive ordinary warnings, including from administrators. Existing warning history is not rewritten. Governance changes are made only by editing the private repository, never from group/DM commands. Role assignments do not grant WhatsApp-administrator privileges.
+Do not commit this file to the public code repository. `!$hierarchia` displays only roles and names to group members; identifiers stay private. The bot authorizes warning issuance using WhatsApp administrator status as before, additionally reads governance at the exact administrative commit it will modify, and checks the monarch against live participant aliases. Missing, invalid, ambiguous or unresolvable monarch identity **blocks all new warnings** until corrected; revocations remain available. A concurrent change to the administrative branch triggers a fresh governance check. A valid monarch cannot receive ordinary warnings, including from administrators. Existing warning history is not rewritten. The monarch's designation is made by editing the private repository, never from group/DM commands; the current monarch may manage other offices through the appointment commands described below. Role assignments do not grant WhatsApp-administrator privileges.
 
 ### Updating an existing deployment
 
@@ -241,3 +241,23 @@ docker compose up -d --build
 ```
 
 Keep the same project directory, `.env` and named data volume. No additional token is needed if the existing administration token has read/write access to the private repository. Set the monarch in governance immediately after upgrading; until then the warning safeguard is fail-closed. Do not remove the SQLite volume or re-pair merely to update the program.
+
+### Royal appointment and removal commands
+
+Once the monarch's WhatsApp aliases are configured, the **current monarch alone** may appoint and remove institutional officeholders in the configured group. Select an actual WhatsApp mention; typing a member's name is insufficient. These commands are intentionally not included in public help.
+
+```text
+!$nomina @membro administrator
+!$nomina @membro director
+!$nomina @membro editor
+!$nomina @membro editor | Nome público
+!$amove @membro administrator
+!$amove @membro director
+!$amove @membro editor
+```
+
+The canonical roles are `administrator` (administration), `director` (single director), and `editor` (editorial council). Portuguese aliases are accepted. The optional display name on an appointment is useful if WhatsApp does not provide a suitable contact name. The bot links the selected member's verified aliases to their existing roster entry or creates a new entry automatically; manually created records with empty aliases must first be linked by editing the private JSON (never guessed by display name). One member can hold multiple distinct roles. Exoneração removes only the selected office, preserving other offices and the member record. An occupied director office must be expressly vacated before appointing another director.
+
+Each successful change appends a decision with the role, monarch, target, timestamp and hashed command event to the private `historico_nomeacoes` array in `GOVERNANCA.json`. The bot posts a named, mentioned institutional decree after confirming the Git commit. Replayed commands cannot reapply decisions, even after a later removal. The exact current governance snapshot and live group identities are checked on every attempt, including branch conflicts; an unconfigured or ambiguous monarch cannot mutate the roster. If a confirmation message fails to send, consult the hierarchy and the private history before repeating.
+
+Appointments and removals change institutional offices only. They **do not grant or revoke native WhatsApp administrator status**. The monarch's own designation or succession is not editable through these commands; it must be managed in the private governance file.

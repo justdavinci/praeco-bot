@@ -17,7 +17,9 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/bot"
 	"github.com/justdavinci/praeco-bot/internal/config"
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
+	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/schedule"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/mdp/qrterminal/v3"
@@ -151,8 +153,17 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		return err
 	}
 	wa := &bot.WhatsApp{Client: cli, Group: group}
-	h := &bot.Handler{API: wa, Store: ledger.New(admin, c.AdminRepo, c.AdminBranch), Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf}
-	handlerID := wa.Start(ctx, h)
+	gov := &governance.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.GovernancePath}
+	notices := &schedule.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.NoticesPath, Location: c.Location}
+	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, Sender: wa, Logf: log.Printf}
+	if err = planner.Init(); err != nil {
+		return err
+	}
+	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
+	warningStore.Protect = bot.ProtectMonarch(gov, wa)
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText}
+	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Store: notices, Location: c.Location, Logf: log.Printf}
+	handlerID := wa.Start(ctx, h, private)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {
 		return fmt.Errorf("WhatsApp initial connect: %w", err)
@@ -160,7 +171,12 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	defer cli.Disconnect()
 	m := updates.Monitor{Fetcher: githubapi.New(c.MonitorToken), Sender: wa, State: state, Name: c.Name, Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.MonitorPath, Group: group.String(), Interval: c.PollInterval, AnnounceExisting: c.AnnounceExisting, AnnounceEdits: c.AnnounceEdits, Logf: log.Printf}
 	log.Printf("Praeco running; configured group only, announcement interval %s", c.PollInterval)
+	plannerCtx, stopPlanner := context.WithCancel(ctx)
+	plannerDone := make(chan struct{})
+	go func() { defer close(plannerDone); planner.Run(plannerCtx) }()
 	m.Run(ctx)
+	stopPlanner()
+	<-plannerDone
 	return nil
 }
 

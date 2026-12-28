@@ -10,19 +10,26 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 )
 
 const (
-	WarnCommand   = "!$advertere"
-	RevokeCommand = "!$no-advertere"
-	ListCommand   = "!$monitiones"
-	HelpCommand   = "!$actiones"
+	WarnCommand      = "!$advertere"
+	RevokeCommand    = "!$no-advertere"
+	ListCommand      = "!$monitiones"
+	HelpCommand      = "!$actiones"
+	HierarchyCommand = "!$hierarchia"
+	CalendarCommand  = "!$calendarium"
+	AgendaCommand    = "!$agenda"
+	NextCommand      = "!$proxima"
 )
 
 type Message struct {
 	Group, ID, Text string
+	Chat            string
+	Private         bool
 	SenderIDs       []string
 	Mentioned       []string
 	PushName        string
@@ -43,13 +50,15 @@ type WarningStore interface {
 	Read(context.Context) (ledger.Ledger, error)
 }
 type Handler struct {
-	API         GroupAPI
-	Store       WarningStore
-	Group, Name string
-	MaxWarnings int
-	Location    *time.Location
-	Logf        func(string, ...any)
-	Now         func() time.Time
+	API          GroupAPI
+	Store        WarningStore
+	Group, Name  string
+	MaxWarnings  int
+	Location     *time.Location
+	Logf         func(string, ...any)
+	Now          func() time.Time
+	Governance   *governance.Store
+	CalendarText func(time.Time, string) string
 }
 
 func Command(text string) (string, string) {
@@ -61,7 +70,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand
+	return c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -89,7 +98,7 @@ func match(ids []string, ps []Participant) (Participant, bool) {
 }
 
 func (h *Handler) Handle(ctx context.Context, m Message) {
-	if m.Group != h.Group || m.ID == "" {
+	if m.Private || m.Group != h.Group || m.ID == "" {
 		return
 	}
 	cmd, args := Command(m.Text)
@@ -141,11 +150,42 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		}
 		reply(fmt.Sprintf("🏛️ *%s — COMANDOS*\n\n"+
 			"*!$actiones* — Exibir comandos.\n"+
-			"*!$monitiones* — Consultar advertências vigentes.\n\n"+
+			"*!$monitiones* — Consultar advertências vigentes.\n"+
+			"*!$hierarchia* — Consultar hierarquia institucional.\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+
 			"*!$no-advertere ID [motivo]* — Revogar uma advertência por ID.\n\n"+
 			"Limite: %d advertências vigentes. O bot não bane membros automaticamente.", h.Name, h.MaxWarnings), "")
+	case HierarchyCommand:
+		if args != "" {
+			reply("Uso: "+HierarchyCommand, "")
+			return
+		}
+		if h.Governance == nil {
+			reply("Governança indisponível.", "")
+			return
+		}
+		g, e := h.Governance.Read(ctx, "")
+		if e != nil {
+			logf("governance query failed: %v", e)
+			reply("Governança indisponível.", "")
+			return
+		}
+		for _, part := range updates.Split(g.Display(), 2800) {
+			reply("🏛️ *"+h.Name+" — ORDO INSTITUTIONIS*\n\n"+part, "")
+		}
+	case CalendarCommand, AgendaCommand, NextCommand:
+		if args != "" {
+			reply("Uso: "+cmd, "")
+			return
+		}
+		if h.CalendarText == nil {
+			reply("Calendário indisponível.", "")
+			return
+		}
+		for _, part := range updates.Split(h.CalendarText(now, cmd), 2800) {
+			reply("📅 *"+h.Name+" — CALENDARIUM*\n\n"+part, "")
+		}
 	case WarnCommand:
 		if len(m.Mentioned) != 1 {
 			reply("Uso: !$advertere @membro motivo\nSelecione exatamente um membro pela menção do WhatsApp.", "")
@@ -174,7 +214,11 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		}
 		r, e := h.Store.Warn(ctx, ledger.NewMember(target.IDs, target.Name), issuer, reason, event, now, h.MaxWarnings)
 		if e != nil {
-			if errors.Is(e, ledger.ErrLimit) {
+			if errors.Is(e, ledger.ErrProtected) {
+				reply("🛡️ *IMPEDIMENTUM STATUTARIUM*\nO Monarca não está sujeito a advertências ordinárias.", "")
+			} else if errors.Is(e, ledger.ErrGovernance) {
+				reply("Não foi possível verificar a identidade do Monarca; nenhuma advertência foi registrada.", "")
+			} else if errors.Is(e, ledger.ErrLimit) {
 				reply("O membro já atingiu o limite de advertências vigentes.", "")
 			} else {
 				logf("warning persistence failed: %v", e)

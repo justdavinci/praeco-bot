@@ -110,3 +110,21 @@ func TestPrivateAndCorruptLedgerFailClosed(t *testing.T) {
 		t.Fatal("corrupt ledger was overwritten")
 	}
 }
+
+func TestGuardRecheckedAfterConflict(t *testing.T) {
+	f := &fakeRepo{private: true, conflict: true}
+	s := New(f, "private", "main")
+	calls := 0
+	s.Protect = func(_ context.Context, _ string, _ Member) error {
+		calls++
+		if calls > 1 {
+			return ErrProtected
+		}
+		return nil
+	}
+	m := NewMember([]string{"x@lid"}, "X")
+	_, e := s.Warn(context.Background(), m, m, "reason", Fingerprint("new"), time.Now(), 3)
+	if !errors.Is(e, ErrProtected) || calls != 2 || f.commits != 0 {
+		t.Fatal("governance was not rechecked at new base")
+	}
+}

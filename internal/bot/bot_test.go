@@ -84,4 +84,8 @@ func TestPermissionsAndMention(t *testing.T) {
 	if !strings.Contains(g.replies[len(g.replies)-1], "!$advertere") {
 		t.Fatal("help missing")
 	}
+	help := g.replies[len(g.replies)-1]
+	if !strings.Contains(help, HierarchyCommand) || strings.Contains(help, NoticeCommand) || strings.Contains(help, ScheduleCommand) || strings.Contains(help, CalendarCommand) {
+		t.Fatal("public help leaked hidden commands or omitted hierarchy")
+	}
 }

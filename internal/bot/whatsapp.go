@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"log"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,38 +24,92 @@ type WhatsApp struct {
 	sendMu sync.Mutex
 }
 
-func (w *WhatsApp) Connected() bool                                 { return w.Client.IsConnected() && w.Client.IsLoggedIn() }
-func (w *WhatsApp) NewID() string                                   { return string(w.Client.GenerateMessageID()) }
-func (w *WhatsApp) Send(ctx context.Context, text, id string) error { return w.send(ctx, text, id, "") }
+func (w *WhatsApp) Connected() bool { return w.Client.IsConnected() && w.Client.IsLoggedIn() }
+func (w *WhatsApp) NewID() string   { return string(w.Client.GenerateMessageID()) }
+func (w *WhatsApp) Send(ctx context.Context, text, id string) error {
+	return w.send(ctx, w.Group, text, id, nil)
+}
 func (w *WhatsApp) Reply(ctx context.Context, text, mention string) error {
-	return w.send(ctx, text, w.NewID(), mention)
+	var ms []string
+	if mention != "" {
+		ms = []string{mention}
+	}
+	return w.send(ctx, w.Group, text, w.NewID(), ms)
 }
 
-func (w *WhatsApp) send(ctx context.Context, text, id, mention string) error {
+func (w *WhatsApp) PrivateReply(ctx context.Context, chat, text string) error {
+	jid, e := types.ParseJID(chat)
+	if e != nil || jid.User == "" || (jid.Server != types.DefaultUserServer && jid.Server != types.HiddenUserServer) {
+		return errors.New("invalid private recipient")
+	}
+	return w.send(ctx, jid.ToNonAD(), text, w.NewID(), nil)
+}
+func (w *WhatsApp) SendNotice(ctx context.Context, text, id string, all bool) error {
+	if !all {
+		return w.Send(ctx, text, id)
+	}
+	ps, e := w.Participants(ctx)
+	if e != nil {
+		return e
+	}
+	var own []string
+	if w.Client.Store.ID != nil {
+		own = ids(*w.Client.Store.ID, w.Client.Store.LID)
+	}
+	var recipients []string
+	seen := map[string]bool{}
+	for _, p := range ps {
+		if p.Primary == "" || matches(own, p) || seen[p.Primary] {
+			continue
+		}
+		seen[p.Primary] = true
+		recipients = append(recipients, p.Primary)
+	}
+	sort.Strings(recipients)
+	if len(recipients) == 0 {
+		return w.Send(ctx, text, id)
+	}
+	// Real protocol mentions, in bounded groups to avoid oversized messages.
+	for i := 0; i < len(recipients); i += 50 {
+		next := min(i+50, len(recipients))
+		batchID := id
+		part := text
+		if i > 0 {
+			batchID = "3EB0" + strings.ToUpper(ledger.Fingerprint(fmt.Sprintf("%s:%d", id, i))[:16])
+			part = "🔔 *Notificatio — menções adicionais*"
+		}
+		if e = w.send(ctx, w.Group, part, batchID, recipients[i:next]); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func (w *WhatsApp) send(ctx context.Context, chat types.JID, text, id string, mentions []string) error {
 	w.sendMu.Lock()
 	defer w.sendMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
+	if e := ctx.Err(); e != nil {
+		return e
 	}
 	if !w.Connected() {
 		return errors.New("WhatsApp not connected")
 	}
 	msg := &waE2E.Message{Conversation: proto.String(text)}
-	if mention != "" {
-		jid, err := types.ParseJID(mention)
-		if err != nil {
-			return err
+	if len(mentions) > 0 {
+		var tags, normalized []string
+		for _, raw := range mentions {
+			jid, e := types.ParseJID(raw)
+			if e != nil || jid.User == "" {
+				return errors.New("invalid mention identity")
+			}
+			tags = append(tags, "@"+jid.User)
+			normalized = append(normalized, jid.ToNonAD().String())
 		}
-		// Mention separately, so an unavailable contact display name does
-		// not prevent identifying the warned member inside the group.
-		text += "\n\nMembro mencionado: @" + jid.User
+		text += "\n\n" + strings.Join(tags, " ")
 		msg = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-			Text:        proto.String(text),
-			ContextInfo: &waE2E.ContextInfo{MentionedJID: []string{jid.ToNonAD().String()}},
-		}}
+			Text: proto.String(text), ContextInfo: &waE2E.ContextInfo{MentionedJID: normalized}}}
 	}
-	_, err := w.Client.SendMessage(ctx, w.Group, msg, whatsmeow.SendRequestExtra{ID: types.MessageID(id), Timeout: 35 * time.Second, CheckPermissions: true})
-	return err
+	_, e := w.Client.SendMessage(ctx, chat, msg, whatsmeow.SendRequestExtra{ID: types.MessageID(id), Timeout: 35 * time.Second, CheckPermissions: true})
+	return e
 }
 func ids(jids ...types.JID) []string {
 	seen := map[string]bool{}
@@ -108,14 +164,26 @@ func (w *WhatsApp) Participants(ctx context.Context) ([]Participant, error) {
 		if !p.JID.IsEmpty() {
 			primary = p.JID.ToNonAD().String()
 		}
-		ps = append(ps, Participant{IDs: ids(p.JID, p.LID, p.PhoneNumber), Primary: primary, Name: name, Admin: p.IsAdmin || p.IsSuperAdmin})
+		aliases := ids(p.JID, p.LID, p.PhoneNumber)
+		// Use the library's verified identity mapping when metadata exposes only one addressing scheme.
+		if w.Client.Store.LIDs != nil && p.LID.IsEmpty() && p.JID.Server == types.DefaultUserServer {
+			if j, e := w.Client.Store.LIDs.GetLIDForPN(ctx, p.JID.ToNonAD()); e == nil && !j.IsEmpty() {
+				aliases = ids(p.JID, p.LID, p.PhoneNumber, j)
+			}
+		}
+		if w.Client.Store.LIDs != nil && p.PhoneNumber.IsEmpty() && p.JID.Server == types.HiddenUserServer {
+			if j, e := w.Client.Store.LIDs.GetPNForLID(ctx, p.JID.ToNonAD()); e == nil && !j.IsEmpty() {
+				aliases = ids(p.JID, p.LID, p.PhoneNumber, j)
+			}
+		}
+		ps = append(ps, Participant{IDs: aliases, Primary: primary, Name: name, Admin: p.IsAdmin || p.IsSuperAdmin})
 	}
 	return ps, nil
 }
 
 // Start listens only to new, original text messages in the configured group.
 // An event queue avoids running repository writes on WhatsApp's event handler.
-func (w *WhatsApp) Start(ctx context.Context, h *Handler) uint32 {
+func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandler) uint32 {
 	started := time.Now()
 	q := make(chan Message, 128)
 	go func() {
@@ -125,7 +193,13 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler) uint32 {
 				return
 			case m := <-q:
 				commandCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-				h.Handle(commandCtx, m)
+				if m.Private {
+					if private != nil {
+						private.Handle(commandCtx, m)
+					}
+				} else {
+					h.Handle(commandCtx, m)
+				}
 				cancel()
 			}
 		}
@@ -133,7 +207,15 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler) uint32 {
 	return w.Client.AddEventHandler(func(evt any) {
 		switch e := evt.(type) {
 		case *events.Message:
-			if ctx.Err() != nil || e.Info.IsFromMe || !e.Info.IsGroup || e.Info.Chat.ToNonAD() != w.Group.ToNonAD() || e.Message == nil || e.IsEdit || e.SourceWebMsg != nil {
+			if ctx.Err() != nil || e.Info.IsFromMe || e.Message == nil || e.IsEdit || e.SourceWebMsg != nil {
+				return
+			}
+			chat := e.Info.Chat.ToNonAD()
+			if e.Info.IsGroup {
+				if chat != w.Group.ToNonAD() {
+					return
+				}
+			} else if chat.Server != types.DefaultUserServer && chat.Server != types.HiddenUserServer {
 				return
 			}
 			if e.Info.ID == "" || e.Info.Timestamp.IsZero() || e.Info.Timestamp.Before(started.Add(-30*time.Second)) || time.Since(e.Info.Timestamp) > 5*time.Minute {
@@ -154,10 +236,10 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler) uint32 {
 				}
 			}
 			cmd, _ := Command(text)
-			if !Known(cmd) {
+			if (e.Info.IsGroup && !Known(cmd)) || (!e.Info.IsGroup && !PrivateKnown(cmd)) {
 				return
 			}
-			m := Message{Group: w.Group.ToNonAD().String(), ID: string(e.Info.ID), Text: text, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
 			select {
 			case q <- m:
 			case <-ctx.Done():

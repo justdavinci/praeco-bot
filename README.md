@@ -4,7 +4,7 @@ A self-hosted, configurable WhatsApp group bot written in Go with [whatsmeow](ht
 
 ## Features
 
-- Watches one configured GitHub repository, branch and Markdown file; no website scraping.
+- Watches configured Markdown files in the public monitoring repository and the private administrative repository; no website scraping.
 - Announces new entries to one configured WhatsApp group, with a link to the source.
 - Persists announcement checkpoints and a retry queue in SQLite, so normal restarts do not resend existing entries.
 - Checks live WhatsApp group membership and administrator status before accepting moderation commands.
@@ -87,12 +87,13 @@ Command names and responses are in Portuguese/Latin.
 | --- | --- | --- |
 | `!$actiones` | Any group member | Show commands |
 | `!$monitiones` | Any group member | List current warnings for group members |
+| `!$hierarchia` | Any group member | Show the institutional hierarchy |
 | `!$advertere @membro motivo` | Group administrator | Issue a warning using a real WhatsApp mention |
 | `!$no-advertere M-ID [motivo]` | Group administrator | Revoke a specific warning by its complete ID |
 
 Example: send `!$advertere @membro Desrespeito às regras do grupo`, selecting the member from the WhatsApp mention picker rather than typing a name. The bot confirms the target, reason, date, active count and warning ID. To revoke it, copy that ID from the active register and use `!$no-advertere` followed by the ID and an optional reason.
 
-Administrator status is taken from WhatsApp, not a hard-coded allowlist. The default three-warning limit does not automatically ban anyone. Revocation removes the warning from the active mural but preserves the original record and the revocation event. There is no automatic expiration. Commands from other groups, private chats, stale messages, edits and the bot's own account are ignored.
+Administrator status is taken from WhatsApp, not a hard-coded allowlist. The default three-warning limit does not automatically ban anyone. Revocation removes the warning from the active mural but preserves the original record and the revocation event. There is no automatic expiration. Moderation commands from other groups and private chats are ignored. The separate private secretariat is described below. Stale messages, edits and the bot's own account are ignored.
 
 ## Announcement format
 
@@ -135,3 +136,108 @@ Both files are updated in a single Git commit. Do not edit the generated mural m
 The unit/integration tests use simulated GitHub/WhatsApp interfaces and local SQLite, not live WhatsApp accounts. GitHub Actions is configured for verification, vet, race tests and compilation.
 
 MIT license. Whatsmeow is a separate dependency with its own license.
+
+## Institutional schedule and direct-message secretariat
+
+The public monitoring repository may contain `CALENDARIO.md`. The separate private administrative repository contains `AVISOS.md` and `GOVERNANCA.json` in addition to the warning register. Paths are configurable with `PRAECO_CALENDAR_PATH`, `PRAECO_NOTICES_PATH` and `PRAECO_GOVERNANCE_PATH`; these defaults also apply to existing deployments without editing their environment.
+
+### Private commands
+
+Send commands to the **bot account's personal chat** from a different WhatsApp account. The bot checks current membership and group administrator status for each secretariat command. Ordinary group members cannot access administrative notices, even if they discover command names. These commands are not advertised in the group's `!$actiones` list.
+
+| Private command | Purpose |
+| --- | --- |
+| `!$secretarium` | Private administration help |
+| `!$notifica [@all] title \| text` | Send a notice immediately |
+| `!$praenuntia [@all] YYYY-MM-DD HH:MM \| title \| text` | Schedule a notice |
+| `!$notitiae` | List recent private notices and local delivery state |
+| `!$revoca-notitiam ID` | Cancel a not-yet-delivered notice |
+| `!$differ ID \| YYYY-MM-DD HH:MM` | Reschedule a not-yet-delivered notice |
+| `!$identitas` | Return your own verified WhatsApp aliases in private (any current group member) |
+
+Examples, using the configured local timezone:
+
+```text
+!$notifica @all Leitura | A reunião começa em dez minutos.
+!$praenuntia @all 2027-01-03 18:00 | Reunião | A atividade começará às 20h.
+!$differ N-EXAMPLE | 2027-01-04 18:00
+!$revoca-notitiam N-EXAMPLE
+```
+
+The optional literal `@all` instructs the bot to mention current group members using actual WhatsApp mention metadata (not individual private messages). A five-minute cooldown limits collective mentions; other notices within that interval still send without mentions. Large groups may receive additional mention-only messages in batches; notification delivery depends on WhatsApp/client settings. A private confirmation means the notice was **registered** in GitHub, not yet sent. Once a notice is sent, its ID cannot be used to send it again. Use a new notice to publish a follow-up.
+
+The private register can also be edited directly; keep its format and unique stable IDs:
+
+```markdown
+## Reunião
+
+- ID: meeting-001
+- Criado: 2027-01-02T12:00:00-03:00
+- Envio: 2027-01-03T18:00:00-03:00
+- Mencionar todos: sim
+- Estado: ativo
+
+A reunião começará às 20h.
+```
+
+`Envio: imediato` means the entry is due at its required creation timestamp. To cancel, set `Estado: cancelado`. The file is a managed register: it is normalized when the bot writes it. Do not add arbitrary level-two sections, duplicate IDs, or unsupported metadata fields. Preserve history. The bot refreshes current private notices before delivery and checks for due work approximately every ten seconds; private DM creation wakes the poll immediately. Direct GitHub edits are picked up on the configurable polling interval.
+
+### Calendar (public source)
+
+Place entries in `CALENDARIO.md` like this:
+
+```markdown
+## Leitura coletiva
+
+- ID: reading-2027-01-03
+- Data: 2027-01-03
+- Horário: 20:00
+- Duração: 60 minutos
+- Local: Google Meet
+- Lembretes: 24h, 1h, 10min
+- Mencionar todos: sim
+- Estado: ativo
+
+Leitura e discussão do texto selecionado.
+```
+
+Reminders are relative to the event start. Use `0m` for a notice at the start. Omitting reminders lists the event without automatic reminders. Cancel by setting `Estado: cancelado`; reschedule by editing the date/time while preserving the activity ID. The public calendar is refreshed every three minutes or the configured poll interval, whichever is longer, to conserve anonymous API requests. A separate read-only monitor token is recommended for frequent polling. Commands available to current group members: `!$calendarium` (up to 20 future activities), `!$agenda` (today's remaining activities), `!$proxima` (next activity). These optional calendar commands do not appear in public help.
+
+The persisted delivery records share the SQLite state volume with announcement checkpoints. Due notices are retried for at most 15 minutes, and late pre-event reminders are never sent after the event starts. Repository fetch or parsing failures stop that source's new deliveries until it becomes readable again. Changes made just before a deadline may not be picked up until the next poll. A message already accepted for sending cannot be recalled by cancellation. As with announcements, delivery is best-effort, not exactly-once; keep the state volume across updates.
+
+### Governance and monarch protection
+
+The private governance file can be initialized with the following structure. Use only real, verified identities; this is an example, not a preassigned hierarchy.
+
+```json
+{
+  "version": 1,
+  "monarca": "member-001",
+  "administradores": ["member-002"],
+  "diretor": "",
+  "conselho_editorial": [],
+  "membros": {
+    "member-001": {
+      "nome": "Monarch's display name",
+      "whatsapp_ids": ["REPLACE_WITH_VERIFIED_WHATSAPP_ID"]
+    },
+    "member-002": {
+      "nome": "Administrator's display name",
+      "whatsapp_ids": []
+    }
+  }
+}
+```
+
+The monarch must use a verified WhatsApp identity. Send `!$identitas` in the bot's private chat from the monarch's account to obtain the aliases; put the returned values in `whatsapp_ids`. All role references must point to entries in `membros`. For other roles the display names suffice unless identity mapping is wanted. A vacant director or empty councils are allowed.
+
+Do not commit this file to the public code repository. `!$hierarchia` displays only roles and names to group members; identifiers stay private. The bot authorizes warning issuance using WhatsApp administrator status as before, additionally reads governance at the exact administrative commit it will modify, and checks the monarch against live participant aliases. Missing, invalid, ambiguous or unresolvable monarch identity **blocks all new warnings** until corrected; revocations remain available. A concurrent change to the administrative branch triggers a fresh governance check. A valid monarch cannot receive ordinary warnings, including from administrators. Existing warning history is not rewritten. Governance changes are made only by editing the private repository, never from group/DM commands. Role assignments do not grant WhatsApp-administrator privileges.
+
+### Updating an existing deployment
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Keep the same project directory, `.env` and named data volume. No additional token is needed if the existing administration token has read/write access to the private repository. Set the monarch in governance immediately after upgrading; until then the warning safeguard is fail-closed. Do not remove the SQLite volume or re-pair merely to update the program.

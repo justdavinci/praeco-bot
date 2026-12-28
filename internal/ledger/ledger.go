@@ -23,6 +23,8 @@ const MarkdownPath = "ADVERTENCIAS.md"
 var ErrLimit = errors.New("limite de advertências vigentes atingido")
 var ErrNotFound = errors.New("advertência não encontrada")
 var ErrRevoked = errors.New("advertência já revogada")
+var ErrProtected = errors.New("membro protegido pelo estatuto")
+var ErrGovernance = errors.New("governança não verificável")
 
 type Member struct {
 	Aliases []string `json:"aliases"`
@@ -57,6 +59,8 @@ type Store struct {
 	repo         Repository
 	name, branch string
 	mu           sync.Mutex
+	// Protect checks the governance at the exact base of a warning commit.
+	Protect func(context.Context, string, Member) error
 }
 
 func New(repo Repository, name, branch string) *Store {
@@ -230,13 +234,18 @@ type Result struct {
 }
 type mutateFunc func(*Ledger) (Result, string, error)
 
-func (s *Store) mutate(ctx context.Context, fn mutateFunc) (Result, error) {
+func (s *Store) mutate(ctx context.Context, target *Member, fn mutateFunc) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for attempt := 0; attempt < 4; attempt++ {
 		l, head, err := s.read(ctx)
 		if err != nil {
 			return Result{}, err
+		}
+		if target != nil && s.Protect != nil {
+			if err = s.Protect(ctx, head, *target); err != nil {
+				return Result{}, err
+			}
 		}
 		result, message, err := fn(&l)
 		if err != nil {
@@ -282,7 +291,7 @@ func (s *Store) Warn(ctx context.Context, target, actor Member, reason, event st
 	if reason == "" || limit < 1 || !validMember(target) || !validMember(actor) || !hashRE.MatchString(event) || now.IsZero() {
 		return Result{}, errors.New("invalid warning")
 	}
-	return s.mutate(ctx, func(l *Ledger) (Result, string, error) {
+	return s.mutate(ctx, &target, func(l *Ledger) (Result, string, error) {
 		for _, w := range l.Warnings {
 			if w.Event == event {
 				return Result{w, len(l.Active(w.Target)), true}, "", nil
@@ -313,7 +322,7 @@ func (s *Store) Revoke(ctx context.Context, id string, actor Member, reason, eve
 	if !idRE.MatchString(id) || !validMember(actor) || !hashRE.MatchString(event) || now.IsZero() {
 		return Result{}, errors.New("invalid warning ID or revocation")
 	}
-	return s.mutate(ctx, func(l *Ledger) (Result, string, error) {
+	return s.mutate(ctx, nil, func(l *Ledger) (Result, string, error) {
 		for _, w := range l.Warnings {
 			if w.Event == event {
 				return Result{}, "", errors.New("event already used")

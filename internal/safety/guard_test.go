@@ -98,7 +98,7 @@ func TestQueueSerialAndDeduplicates(t *testing.T) {
 	g, db := openGuard(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	q := NewQueue(ctx, g)
+	q := newQueue(ctx, g, func() time.Duration { return time.Millisecond })
 	var active, count atomic.Int32
 	var wg sync.WaitGroup
 	for i := 0; i < 12; i++ {
@@ -126,7 +126,7 @@ func TestQueueSerialAndDeduplicates(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	q2 := NewQueue(ctx, g2)
+	q2 := newQueue(ctx, g2, func() time.Duration { return time.Millisecond })
 	if e = q2.Send(Job{Context: ctx, Chat: "group", ID: "1", Send: func(context.Context) error { t.Error("duplicate after restart"); return nil }}); e != nil {
 		t.Fatal(e)
 	}

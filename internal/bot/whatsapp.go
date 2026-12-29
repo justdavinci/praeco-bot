@@ -207,25 +207,27 @@ func (w *WhatsApp) send(ctx context.Context, chat types.JID, text, id string, me
 	return w.enqueue(ctx, chat, text, id, mentions, false)
 }
 func (w *WhatsApp) enqueue(ctx context.Context, chat types.JID, text, id string, mentions []string, control bool) error {
-	return w.Queue.Send(safety.Job{Context: ctx, Chat: chat.String(), ID: id, Control: control, Restriction: w.restriction, Send: func(c context.Context) error {
-		if e := w.Guard.Check(c, control); e != nil {
-			return e
-		}
-		done, since := w.beginTyping(c, chat.String(), control)
-		defer done()
-		if !since.IsZero() {
-			defer w.clearTyping(chat)
-		}
-		if e := waitTypingMinimum(c, since, w.TypingMin); e != nil {
-			return e
-		}
-		// Emergency suspension or a restriction during the UI wait must
-		// prevent any text delivery.
-		if e := w.Guard.Check(c, control); e != nil {
-			return e
-		}
-		return w.sendDirect(c, chat, text, id, mentions)
-	}})
+	return w.Queue.Send(safety.Job{
+		Context: ctx, Chat: chat.String(), ID: id, Control: control, Restriction: w.restriction,
+		Prepare: func(c context.Context) (time.Time, func()) {
+			done, since := w.beginTyping(c, chat.String(), control)
+			now := time.Now()
+			ready := now.Add(remainingTypingDelay(since, now, w.TypingMin))
+			return ready, func() {
+				if !since.IsZero() {
+					w.clearTyping(chat)
+				}
+				done()
+			}
+		},
+		Send: func(c context.Context) error {
+			// Check again at the transport boundary, including emergency pause.
+			if e := w.Guard.Check(c, control); e != nil {
+				return e
+			}
+			return w.sendDirect(c, chat, text, id, mentions)
+		},
+	})
 }
 func (w *WhatsApp) sendDirect(ctx context.Context, chat types.JID, text, id string, mentions []string) error {
 	if e := ctx.Err(); e != nil {

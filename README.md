@@ -304,10 +304,15 @@ and review account restrictions in the official application if WhatsApp reports 
 | `PRAECO_FAILURE_THRESHOLD` | `3` | Consecutive ordinary delivery failures before the automatic circuit pauses. |
 | `PRAECO_FAILURE_PAUSE` | `15m` | Automatic pause duration. A successful delivery after expiry clears the ordinary failure count. |
 
-A bounded FIFO queue serializes outbound messages from commands, announcements and
-scheduled notices; it does not impose a global message-rate cap. With typing enabled, each
-outgoing message may wait for the configured minimum display time, counting elapsed
-processing time. Duplicate verified inbound events and acknowledged outbound message IDs are recorded
+A bounded FIFO queue serializes all outbound messages (including both groups, private
+replies, scheduled notices and challenge solutions). After a transmission attempt, the
+next attempt waits until a randomly selected 4–5 second interval has elapsed. There
+is no hourly or daily message quota, and an idle queue does not add a fresh spacing
+delay to the first message. With typing enabled, the composing display runs concurrently
+with the spacing timer: the later of the two deadlines determines when the next text
+can be sent, rather than adding the delays. Network/API latency and queued work can
+make the actual interval longer. Canceled or suspended jobs are not transmitted. The
+spacing applies even if composing is disabled. Duplicate verified inbound events and acknowledged outbound message IDs are recorded
 locally. Inbound event IDs expire after 48h; the existing persisted announcement/job IDs
 also remain stable across retries. Delivery cannot be guaranteed exactly once if the process
 crashes between WhatsApp's acknowledgement and the local database write.

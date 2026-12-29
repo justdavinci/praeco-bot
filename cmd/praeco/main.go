@@ -19,6 +19,7 @@ import (
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/liturgy"
 	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/safety"
 	"github.com/justdavinci/praeco-bot/internal/schedule"
@@ -199,9 +200,15 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err = game.Init(); err != nil {
 		return err
 	}
+	bible := scripture.New()
+	liturgicalService := &liturgy.Service{Source: liturgy.NewClient(), Bible: bible}
+	dailyLiturgy := &liturgy.Daily{DB: db, Group: group.String(), Location: c.Location, Source: liturgicalService, Sender: wa, Logf: log.Printf}
+	if err = dailyLiturgy.Init(); err != nil {
+		return err
+	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: scripture.New(), Provocation: game}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game}
 	var certHandler *bot.Handler
 	if certGroup != group {
 		h.RedirectChallenges = true
@@ -216,7 +223,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	} else {
 		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
 	}
-	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Store: notices, Location: c.Location, Logf: log.Printf}
+	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Governance: gov, Liturgy: dailyLiturgy, Store: notices, Location: c.Location, Logf: log.Printf}
 	handlerID := wa.Start(ctx, h, private, certHandler)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {
@@ -228,6 +235,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	plannerCtx, stopPlanner := context.WithCancel(ctx)
 	plannerDone := make(chan struct{})
 	go func() { defer close(plannerDone); planner.Run(plannerCtx) }()
+	liturgyDone := make(chan struct{})
+	go func() { defer close(liturgyDone); dailyLiturgy.Run(plannerCtx) }()
 	gameDone := make(chan struct{})
 	go func() { defer close(gameDone); game.Run(plannerCtx) }()
 	publisherDone := make(chan struct{})
@@ -241,6 +250,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	<-publisherDone
 	<-plannerDone
 	<-gameDone
+	<-liturgyDone
 	return nil
 }
 

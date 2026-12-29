@@ -12,6 +12,7 @@ import (
 
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/liturgy"
 	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 )
@@ -66,6 +67,7 @@ type Handler struct {
 	GovernanceChanged  func()
 	CalendarText       func(time.Time, string) string
 	Scripture          ScriptureAPI
+	Liturgy            *liturgy.Service
 	Provocation        *provocation.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
 	RedirectChallenges bool     // main group has a separate Certamen
@@ -209,6 +211,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			return
 		}
 		h.handleProvocation(ctx, cmd, args, actor, name, ps, reply)
+	case LiturgyCommand:
+		h.handleLiturgy(ctx, args, now, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
 	case AppointCommand, RemoveRoleCommand:

@@ -520,3 +520,36 @@ If neither a custom image nor an accessible authorized WhatsApp photo exists,
 cards use a stylized book seal. Portrait downloads are size/time limited,
 and media messages use the same guarded, globally paced outgoing queue as text.
 No new token is required.
+
+### Daily Catholic liturgy
+
+The main group can request today's liturgy with `!$liturgia`. The public
+command returns the principal celebration, liturgical color and reading
+references, with a link to the official Edições CNBB daily lectionary. When
+the Gospel is a complete contiguous passage and fits the message, the bot
+adds the historic Figueiredo translation from Emendatio (explicitly labeled,
+not the official liturgical translation); unsupported, long or unavailable
+passages remain linked to the official reading. The calendar metadata uses
+the public [Liturgia Diária v3 API](https://github.com/Dancrf/liturgia-diaria)
+with explicit local date queries and source credit. Modern lectionary texts
+are not republished from the metadata API.
+
+Only the current verified Monarca may configure automatic delivery, in
+the bot's **private chat**. WhatsApp administrator status alone is not enough.
+These scheduling instructions are not advertised in public help.
+
+| Private command | Purpose |
+| --- | --- |
+| `!$liturgia 07:00` | Enable or change daily delivery time |
+| `!$liturgia` | Check the configured time and next scheduled delivery |
+| `!$liturgia suspende` | Disable automatic delivery |
+
+It starts disabled. The chosen time uses `PRAECO_TIMEZONE` (default
+America/Sao_Paulo), and is saved in the existing persistent SQLite database.
+Scheduling sends to the main group only, without collective mentions. A
+new time already passed today starts tomorrow; changing it after today's
+successful delivery also starts tomorrow. The bot polls every ten seconds,
+retries temporary failures within fifteen minutes using the same persistent
+message ID, and never backfills yesterday. Manual lookup does not count as an
+automatic delivery. Existing safety pauses and the shared outbound queue
+remain in effect. No extra token or .env modification is needed.

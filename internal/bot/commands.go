@@ -31,6 +31,7 @@ var groupCommands = []groupCommand{
 	{CalendarCommand, "", "Consultar próximas atividades.", institutionalCommands},
 	{AgendaCommand, "", "Consultar atividades restantes de hoje.", institutionalCommands},
 	{NextCommand, "", "Consultar a próxima atividade.", institutionalCommands},
+	{LiturgyCommand, "", "Consultar a liturgia diária.", scriptureCommands},
 	{ScriptureCommand, "", "Guia dos livros bíblicos e abreviações.", scriptureCommands},
 	{VerbumCommand, "Jo 3,16", "Consultar versículo ou intervalo bíblico.", scriptureCommands},
 	{ProvocationCommand, "[disciplina] [dificuldade] [tempo]", "Desafio intelectual.", certamenCommands},

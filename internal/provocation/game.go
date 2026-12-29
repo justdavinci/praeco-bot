@@ -180,7 +180,7 @@ func (g *Game) prompt(a *active) string {
 	q := a.Question
 	instructions := "Discuta no grupo."
 	if q.QuizKey() != "" {
-		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará para o seu perfil."
+		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará. Acertos valem 100 pontos + até 50 de bônus de velocidade no primeiro minuto."
 	}
 	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions)
 }

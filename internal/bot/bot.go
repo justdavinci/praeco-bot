@@ -30,6 +30,7 @@ const (
 type Message struct {
 	Group, ID, Text string
 	QuoteID         string
+	ReceivedAt      time.Time
 	Chat            string
 	Private         bool
 	SenderIDs       []string
@@ -142,7 +143,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		if name == "" {
 			name = m.PushName
 		}
-		if _, err := h.Provocation.RecordAnswer(ctx, m.QuoteID, m.Text, actor.IDs, name); err != nil {
+		if _, err := h.Provocation.RecordAnswerAt(ctx, m.QuoteID, m.Text, actor.IDs, name, m.ReceivedAt); err != nil {
 			logf("quiz answer persistence failed: %v", err)
 		}
 		return

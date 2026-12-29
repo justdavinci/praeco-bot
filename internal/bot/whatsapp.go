@@ -365,6 +365,7 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 	return w.Client.AddEventHandler(func(evt any) {
 		switch e := evt.(type) {
 		case *events.Message:
+			receivedAt := time.Now()
 			if ctx.Err() != nil || e.Info.IsFromMe || e.Message == nil || e.IsEdit || e.SourceWebMsg != nil {
 				return
 			}
@@ -406,7 +407,7 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
 			target := q
 			if m.Private && controlKnown(cmd) {
 				target = controls

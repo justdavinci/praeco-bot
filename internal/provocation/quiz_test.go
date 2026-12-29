@@ -107,9 +107,9 @@ func TestQuizRoundAndProfile(t *testing.T) {
 		ids  []string
 		want Stats
 	}{
-		{[]string{"alias"}, Stats{Correct: 1}},
-		{[]string{"person"}, Stats{Correct: 1}},
-		{[]string{"another"}, Stats{Wrong: 1}},
+		{[]string{"alias"}, Stats{Correct: 1, TimedAnswers: 1, TimedCorrect: 1, SpeedBonus: 50}},
+		{[]string{"person"}, Stats{Correct: 1, TimedAnswers: 1, TimedCorrect: 1, SpeedBonus: 50}},
+		{[]string{"another"}, Stats{Wrong: 1, TimedAnswers: 1}},
 		{[]string{"late"}, Stats{}},
 	} {
 		got, err := g.Profile(ctx, tc.ids)
@@ -126,7 +126,7 @@ func TestQuizRoundAndProfile(t *testing.T) {
 	submit(quote2, "C", []string{"late"}, "Late", false)
 	g.Tick(ctx)
 	got, err := g.Profile(ctx, []string{"person", "alias"})
-	if err != nil || got != (Stats{Correct: 1, Wrong: 1}) {
+	if err != nil || got != (Stats{Correct: 1, Wrong: 1, TimedAnswers: 2, TimedCorrect: 1, SpeedBonus: 50}) {
 		t.Fatal(got, err)
 	}
 }
@@ -152,7 +152,7 @@ func TestQuizMergePreviouslyUnlinkedAliases(t *testing.T) {
 		t.Fatal(f.sent)
 	}
 	for _, ids := range [][]string{{"pn"}, {"lid"}, {"pn", "lid"}} {
-		if got, e := g.Profile(ctx, ids); e != nil || got != (Stats{Correct: 1}) {
+		if got, e := g.Profile(ctx, ids); e != nil || got != (Stats{Correct: 1, TimedAnswers: 1, TimedCorrect: 1, SpeedBonus: 50}) {
 			t.Fatal(ids, got, e)
 		}
 	}

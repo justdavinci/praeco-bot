@@ -372,8 +372,9 @@ with one letter A–E (case-insensitive). Unquoted letters, replies to another m
 late answers, and nonmembers are ignored. Only the first valid answer per verified
 member per round counts; responses are silent and do not consume the command cooldown.
 This includes the question selected by an unfiltered random challenge if it is a curiosity.
-At expiry or early solution, the bot publishes the answer, both lists of participants
-and their choices. Members who did not answer are not counted as wrong. Other subjects
+At expiry or early solution, the bot publishes the answer, both lists of participants,
+their choices, response times and points, and highlights the fastest correct responder(s).
+Correct answers are ordered by response time, with ties at the displayed tenth of a second. Members who did not answer are not counted as wrong. Other subjects
 and legacy free-text curiosities remain ungraded.
 
 The existing version-1 private bank format is unchanged: the last five lines of
@@ -383,6 +384,20 @@ Profiles calculate percentage as correct / completed answers, show zero particip
 as no recorded answers, and read current institutional roles from the private
 governance roster. The separate WhatsApp admin flag is also shown. Current group
 members can query profiles; this is public within the configured group only.
+
+Scoring is separate from accuracy. Each correct answer earns 100 base points plus a
+speed bonus of up to 50 whole points, decreasing linearly during the first 60 seconds:
+`floor(50 * max(0, 60s - elapsed) / 60s)`. Wrong answers earn zero points; an
+unanswered question does not affect the profile. The window is fixed regardless of
+the selected challenge duration. Elapsed time is measured from confirmed question
+delivery to receipt of the reply event by the bot (before queueing, group membership
+lookup or database work); timing is approximate and includes network latency.
+Only valid responses processed before the challenge closes count.
+Times are rounded to a tenth of a second before computing the bonus. Profiles show
+total points, accumulated speed bonus, average response time (all measured answers),
+average correct response time and fastest correct answer. Previously recorded answers
+retain their accuracy and 100 base points per correct answer but have no measured
+time or retrospective speed bonus. No timing value is invented for legacy data.
 
 Answers, completed scores, and hashed verified account alias links are stored in
 `state.sqlite` in the existing Docker volume. They are not committed to GitHub.

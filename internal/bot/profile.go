@@ -116,5 +116,5 @@ func (h *Handler) handleProfile(ctx context.Context, m Message, args string, act
 	if stats.Total() > 0 {
 		rate = strings.ReplaceAll(fmt.Sprintf("%.1f%%", 100*float64(stats.Correct)/float64(stats.Total())), ".", ",")
 	}
-	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n_Apenas respostas de desafios encerrados são contabilizadas._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate), "")
+	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação:* %d pts\nBônus de velocidade: +%d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.SpeedBonus, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total()), "")
 }

@@ -92,7 +92,7 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 		t.Fatal(f.messages)
 	}
 	send("profile", "member@lid", "!$persona", "")
-	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") {
+	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") || !strings.Contains(api.replies[0], "Pontuação:") || !strings.Contains(api.replies[0], "Tempo médio:") || !strings.Contains(api.replies[0], "Tempos registrados: 1/1") {
 		t.Fatal(api.replies)
 	}
 	send("otherprofile", "owner@lid", "!$persona @member", "", "member@lid")

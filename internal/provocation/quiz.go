@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 )
@@ -57,11 +58,52 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
   correct INTEGER NOT NULL CHECK(correct IN (0,1)),
   graded INTEGER NOT NULL DEFAULT 0 CHECK(graded IN (0,1)),
   answered_at INTEGER NOT NULL,
+  response_ms INTEGER CHECK(response_ms >= 0),
+  speed_bonus INTEGER NOT NULL DEFAULT 0 CHECK(speed_bonus BETWEEN 0 AND 50),
   PRIMARY KEY(scope,prompt_id,member_id)
 );
 CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,graded);
 `)
-	return err
+	if err != nil {
+		return err
+	}
+	// Preserve existing scores; historical responses have no reliable duration.
+	tx, err := g.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	rows, err := tx.Query("PRAGMA table_info(quiz_answers)")
+	if err != nil {
+		return err
+	}
+	columns := map[string]bool{}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, kind string
+		var def sql.NullString
+		if err = rows.Scan(&cid, &name, &kind, &notnull, &def, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		columns[name] = true
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	if !columns["response_ms"] {
+		if _, err = tx.Exec("ALTER TABLE quiz_answers ADD COLUMN response_ms INTEGER CHECK(response_ms >= 0)"); err != nil {
+			return err
+		}
+	}
+	if !columns["speed_bonus"] {
+		if _, err = tx.Exec("ALTER TABLE quiz_answers ADD COLUMN speed_bonus INTEGER NOT NULL DEFAULT 0 CHECK(speed_bonus BETWEEN 0 AND 50)"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // resolveMember links only aliases supplied by verified group membership.
@@ -98,9 +140,9 @@ func (g *Game) resolveMember(ctx context.Context, tx *sql.Tx, ids []string) (str
 		}
 		// When aliases become linked, retain the earliest submission.
 		_, err := tx.ExecContext(ctx, `
-INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at)
-SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at FROM quiz_answers WHERE scope=? AND member_id=?
-ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at
+INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at,response_ms,speed_bonus)
+SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND member_id=?
+ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at,response_ms=excluded.response_ms,speed_bonus=excluded.speed_bonus
 WHERE excluded.answered_at < quiz_answers.answered_at`, member, g.scope(), other)
 		if err != nil {
 			return "", err
@@ -140,6 +182,12 @@ func (g *Game) AcceptsReply(ctx context.Context, quote string) bool {
 
 // RecordAnswer is silent. Only the first valid, quoted answer counts.
 func (g *Game) RecordAnswer(ctx context.Context, quote, text string, ids []string, name string) (bool, error) {
+	return g.RecordAnswerAt(ctx, quote, text, ids, name, time.Time{})
+}
+
+// RecordAnswerAt measures when the inbound event reached the bot, before
+// queueing and membership verification, rather than when the SQL write ran.
+func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []string, name string, receivedAt time.Time) (bool, error) {
 	letter := Letter(text)
 	if letter == "" || len(hashes(ids)) == 0 {
 		return false, nil
@@ -163,8 +211,21 @@ func (g *Game) RecordAnswer(ctx context.Context, quote, text string, ids []strin
 	if name == "" {
 		name = "Membro"
 	}
-	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at) VALUES(?,?,?,?,?,?,?)",
-		g.scope(), a.PromptID, member, name, letter, letter == a.Question.QuizKey(), g.now().UnixMilli())
+	now := g.now()
+	if now.UnixMilli() >= a.Expires {
+		return false, nil
+	}
+	if receivedAt.IsZero() || receivedAt.After(now) {
+		receivedAt = now
+	}
+	start := time.UnixMilli(a.Expires).Add(-time.Duration(a.Minutes) * time.Minute)
+	// A reply can reach the event handler just before the send acknowledgement.
+	// Clamp to zero and round to one tenth of a second for consistent ties.
+	elapsed := max(time.Duration(0), receivedAt.Sub(start)).Round(100 * time.Millisecond).Milliseconds()
+	correct := letter == a.Question.QuizKey()
+	bonus := speedBonus(correct, elapsed)
+	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at,response_ms,speed_bonus) VALUES(?,?,?,?,?,?,?,?,?)",
+		g.scope(), a.PromptID, member, name, letter, correct, receivedAt.UnixMilli(), elapsed, bonus)
 	if err != nil {
 		return false, err
 	}
@@ -175,12 +236,61 @@ func (g *Game) RecordAnswer(ctx context.Context, quote, text string, ids []strin
 	return n == 1, tx.Commit()
 }
 
-type Stats struct {
-	Correct int
-	Wrong   int
+const correctPoints = 100
+const maxSpeedBonus = 50
+const bonusWindowMS = 60_000
+
+// A fixed one-minute window is independent of the configurable quiz deadline.
+func speedBonus(correct bool, elapsedMS int64) int {
+	if !correct || elapsedMS >= bonusWindowMS {
+		return 0
+	}
+	return int(maxSpeedBonus * (bonusWindowMS - max(0, elapsedMS)) / bonusWindowMS)
 }
 
-func (s Stats) Total() int { return s.Correct + s.Wrong }
+type Stats struct {
+	Correct           int
+	Wrong             int
+	SpeedBonus        int
+	TimedAnswers      int
+	TimedCorrect      int
+	TotalResponseMS   int64
+	CorrectResponseMS int64
+	BestCorrectMS     int64
+}
+
+func (s Stats) Total() int  { return s.Correct + s.Wrong }
+func (s Stats) Points() int { return correctPoints*s.Correct + s.SpeedBonus }
+
+func (s Stats) AverageResponse() string {
+	if s.TimedAnswers == 0 {
+		return "Sem tempo registrado"
+	}
+	return FormatResponseTime(s.TotalResponseMS / int64(s.TimedAnswers))
+}
+func (s Stats) AverageCorrect() string {
+	if s.TimedCorrect == 0 {
+		return "Sem tempo registrado"
+	}
+	return FormatResponseTime(s.CorrectResponseMS / int64(s.TimedCorrect))
+}
+func (s Stats) BestCorrect() string {
+	if s.TimedCorrect == 0 {
+		return "Sem tempo registrado"
+	}
+	return FormatResponseTime(s.BestCorrectMS)
+}
+
+func FormatResponseTime(ms int64) string {
+	tenths := max(int64(0), (ms+50)/100)
+	minutes := tenths / 600
+	seconds := tenths / 10 % 60
+	fraction := tenths % 10
+	if minutes > 0 {
+		return fmt.Sprintf("%dmin %02d,%ds", minutes, seconds, fraction)
+	}
+	return fmt.Sprintf("%d,%ds", seconds, fraction)
+}
 
 // Profile scores only completed challenges, never answers to an open round.
 func (g *Game) Profile(ctx context.Context, ids []string) (Stats, error) {
@@ -196,7 +306,13 @@ func (g *Game) Profile(ctx context.Context, ids []string) (Stats, error) {
 	if err != nil {
 		return s, err
 	}
-	err = tx.QueryRowContext(ctx, "SELECT COALESCE(SUM(correct),0), COALESCE(SUM(1-correct),0) FROM quiz_answers WHERE scope=? AND member_id=? AND graded=1", g.scope(), member).Scan(&s.Correct, &s.Wrong)
+	err = tx.QueryRowContext(ctx, `
+SELECT COALESCE(SUM(correct),0), COALESCE(SUM(1-correct),0),COALESCE(SUM(speed_bonus),0),
+COUNT(response_ms),COUNT(CASE WHEN correct=1 THEN response_ms END),
+COALESCE(SUM(response_ms),0),COALESCE(SUM(CASE WHEN correct=1 THEN response_ms END),0),
+COALESCE(MIN(CASE WHEN correct=1 THEN response_ms END),0)
+FROM quiz_answers WHERE scope=? AND member_id=? AND graded=1`, g.scope(), member).
+		Scan(&s.Correct, &s.Wrong, &s.SpeedBonus, &s.TimedAnswers, &s.TimedCorrect, &s.TotalResponseMS, &s.CorrectResponseMS, &s.BestCorrectMS)
 	if err != nil {
 		return s, err
 	}
@@ -207,23 +323,38 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 	if a.Question.QuizKey() == "" {
 		return "", nil
 	}
-	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY lower(name),member_id", g.scope(), a.PromptID)
+	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY response_ms IS NULL,response_ms,answered_at,lower(name),member_id", g.scope(), a.PromptID)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	var right, wrong []string
+	var right, wrong, fastest []string
+	var best int64
 	for rows.Next() {
 		var name, letter string
 		var correct bool
-		if err = rows.Scan(&name, &letter, &correct); err != nil {
+		var elapsed sql.NullInt64
+		var bonus int
+		if err = rows.Scan(&name, &letter, &correct, &elapsed, &bonus); err != nil {
 			return "", err
 		}
-		line := fmt.Sprintf("• %s — %s", name, letter)
+		latency := "sem tempo registrado"
+		if elapsed.Valid {
+			latency = FormatResponseTime(elapsed.Int64)
+		}
+		line := fmt.Sprintf("• %s — %s — %s", name, letter, latency)
 		if correct {
-			right = append(right, line)
+			right = append(right, fmt.Sprintf("%s — %d pts (+%d bônus)", line, correctPoints+bonus, bonus))
+			if elapsed.Valid {
+				if len(fastest) == 0 {
+					best = elapsed.Int64
+				}
+				if elapsed.Int64 == best {
+					fastest = append(fastest, name)
+				}
+			}
 		} else {
-			wrong = append(wrong, line)
+			wrong = append(wrong, line+" — 0 pts")
 		}
 	}
 	if err = rows.Err(); err != nil {
@@ -238,7 +369,15 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 		}
 		return strings.Join(names, "\n")
 	}
-	return fmt.Sprintf("\n\n📊 *RESULTATA — %d resposta(s)*\n\n✅ *Acertaram (%d)*\n%s\n\n❌ *Erraram (%d)*\n%s", len(right)+len(wrong), len(right), format(right), len(wrong), format(wrong)), nil
+	highlight := ""
+	if len(fastest) > 0 {
+		title := "Acerto mais rápido"
+		if len(fastest) > 1 {
+			title = "Acertos mais rápidos (empate)"
+		}
+		highlight = fmt.Sprintf("\n\n⚡ *%s:* %s — %s", title, strings.Join(fastest, ", "), FormatResponseTime(best))
+	}
+	return fmt.Sprintf("\n\n📊 *RESULTATA — %d resposta(s)*%s\n\n✅ *Acertaram (%d)*\n%s\n\n❌ *Erraram (%d)*\n%s", len(right)+len(wrong), highlight, len(right), format(right), len(wrong), format(wrong)), nil
 }
 
 // Finish atomically finalizes scores and releases the active challenge.

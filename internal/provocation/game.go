@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/updates"
 )
 
 const pendingTTL = 5 * time.Minute
@@ -81,7 +82,10 @@ func (g *Game) Init() error {
 	if !found {
 		_, e = g.DB.Exec("ALTER TABLE provocation_active ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20)")
 	}
-	return e
+	if e != nil {
+		return e
+	}
+	return g.initQuiz()
 }
 func (g *Game) get(ctx context.Context) (*active, error) {
 	var a active
@@ -174,15 +178,23 @@ func deadlineLabel(m int) string {
 }
 func (g *Game) prompt(a *active) string {
 	q := a.Question
-	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\nDiscuta no grupo. O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes))
+	instructions := "Discuta no grupo."
+	if q.QuizKey() != "" {
+		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará para o seu perfil."
+	}
+	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions)
 }
-func (g *Game) solution(a *active) string {
+func (g *Game) solution(ctx context.Context, a *active) (string, error) {
 	q := a.Question
 	s := fmt.Sprintf("📜 *SOLUTIO — %s*\n\n%s", q.ID, q.Answer)
 	if q.Source != "" {
 		s += "\n\n*Fonte do exercício:* " + q.Source
 	}
-	return s + "\n\n✅ Desafio encerrado."
+	results, err := g.quizResults(ctx, a)
+	if err != nil {
+		return "", err
+	}
+	return s + results + "\n\n✅ Desafio encerrado.", nil
 }
 func (g *Game) status(a *active) string {
 	if a == nil {
@@ -246,12 +258,22 @@ func (g *Game) advanceLocked(ctx context.Context, a *active) error {
 	if !g.Sender.Connected() {
 		return nil
 	}
-	if e := g.Sender.Send(ctx, g.solution(a), a.SolutionID); e != nil {
+	solution, e := g.solution(ctx, a)
+	if e != nil {
 		return e
+	}
+	for i, part := range updates.Split(solution, 2800) {
+		id := a.SolutionID
+		if i > 0 {
+			id = "3EB0" + strings.ToUpper(ledger.Fingerprint(fmt.Sprintf("%s:quiz:%d", a.SolutionID, i))[:16])
+		}
+		if e := g.Sender.Send(ctx, part, id); e != nil {
+			return e
+		}
 	}
 	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return g.remove(c, a)
+	return g.finish(c, a)
 }
 func (g *Game) log(e error) {
 	if e != nil && g.Logf != nil {

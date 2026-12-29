@@ -29,6 +29,7 @@ const (
 
 type Message struct {
 	Group, ID, Text string
+	QuoteID         string
 	Chat            string
 	Private         bool
 	SenderIDs       []string
@@ -74,7 +75,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == ProvocationCommand || c == SolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == ProfileCommand || c == ProvocationCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -106,7 +107,12 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	cmd, args := Command(m.Text)
-	if !Known(cmd) {
+	answer := m.QuoteID != "" && provocation.Letter(m.Text) != ""
+	if answer {
+		if h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID) {
+			return
+		}
+	} else if !Known(cmd) {
 		return
 	}
 	logf := h.Logf
@@ -126,6 +132,19 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	actor, ok := match(m.SenderIDs, ps)
 	if !ok {
+		return
+	}
+	if answer {
+		if a, ok := h.API.(interface{ AdmitAnswer(context.Context) bool }); ok && !a.AdmitAnswer(ctx) {
+			return
+		}
+		name := actor.Name
+		if name == "" {
+			name = m.PushName
+		}
+		if _, err := h.Provocation.RecordAnswer(ctx, m.QuoteID, m.Text, actor.IDs, name); err != nil {
+			logf("quiz answer persistence failed: %v", err)
+		}
 		return
 	}
 	if a, ok := h.API.(interface {
@@ -157,7 +176,9 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
-	case ProvocationCommand, SolutionCommand, ProvocationStatusCommand:
+	case ProfileCommand:
+		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
+	case ProvocationCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
 		h.handleProvocation(ctx, cmd, args, actor, name, ps, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
@@ -174,7 +195,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$hierarchia* — Consultar hierarquia institucional.\n"+
 			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n"+
 			"*!$provocatio [disciplina] [dificuldade] [tempo]* — Desafio intelectual (use ajuda para modalidades).\n"+
-			"*!$solutio* — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
+			"*!$solutio* (ou *!$resolutio*) — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
+			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
 			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+

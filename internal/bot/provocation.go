@@ -5,6 +5,7 @@ import "context"
 const (
 	ProvocationCommand       = "!$provocatio"
 	SolutionCommand          = "!$solutio"
+	ResolutionCommand        = "!$resolutio"
 	ProvocationStatusCommand = "!$provocatio-status"
 )
 
@@ -23,9 +24,9 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 		} else {
 			msg = h.Provocation.Status(ctx)
 		}
-	case SolutionCommand:
+	case SolutionCommand, ResolutionCommand:
 		if args != "" {
-			msg = "Uso: " + SolutionCommand
+			msg = "Uso: " + cmd
 			break
 		}
 		privileged := actor.Admin

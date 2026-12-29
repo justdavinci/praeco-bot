@@ -147,7 +147,7 @@ func (f Filter) Matches(q Question) bool {
 	return (f.Discipline == "" || f.Discipline == q.Discipline) && (f.Difficulty == "" || f.Difficulty == q.Difficulty)
 }
 
-const Help = "⚔️ *PROVOCATIO — modalidades*\n\nDisciplinas: grammatica (ou latinitas), logica, rhetorica, philosophia, poetica, mathematica, curiositates (ou curiosidades).\nDificuldades: elementaris (fácil), intermedius (médio), provectus (difícil).\nPrazo: de 1 a 20 minutos; padrão de 5 minutos.\n\nExemplos:\n!$provocatio\n!$provocatio logica\n!$provocatio provectus\n!$provocatio grammatica intermedius 15min\n!$provocatio curiosidades 20min\n\n!$solutio — revelar (solicitante, administrador ou Monarca).\n!$provocatio-status — consultar o desafio atual."
+const Help = "⚔️ *PROVOCATIO — modalidades*\n\nDisciplinas: grammatica (ou latinitas), logica, rhetorica, philosophia, poetica, mathematica, curiositates (ou curiosidades).\nDificuldades: elementaris (fácil), intermedius (médio), provectus (difícil).\nPrazo: de 1 a 20 minutos; padrão de 5 minutos.\n\nExemplos:\n!$provocatio\n!$provocatio logica\n!$provocatio provectus\n!$provocatio grammatica intermedius 15min\n!$provocatio curiosidades 20min\n\n!$solutio ou !$resolutio — revelar (solicitante, administrador ou Monarca).\nEm curiosidades de múltipla escolha, cite a mensagem e envie apenas A, B, C, D ou E. Confira seu desempenho com !$persona.\n!$provocatio-status — consultar o desafio atual."
 
 func normalize(s string) string {
 	return strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ç", "c").Replace(strings.ToLower(s))

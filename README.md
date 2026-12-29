@@ -359,9 +359,36 @@ No AI API is called; new exercises are loaded directly from the private reposito
 - `!$provocatio 20` / `!$provocatio 20m` / `!$provocatio 20 minutos` — set the deadline for a random question.
 - `!$provocatio ajuda` — list all subjects and difficulty levels.
 - `!$provocatio-status` — view the active challenge and remaining time.
-- `!$solutio` — reveal the answer and close the challenge. Only the original requester
+- `!$solutio` (alias `!$resolutio`) — reveal the answer and close the challenge. Only the original requester
   (verified account aliases), a WhatsApp group administrator, or the current verified
   monarch can reveal early.
+- `!$persona` — view your profile and completed curiosity scores.
+- `!$persona @member` — view another current group member's profile using a real mention.
+
+### Graded curiosity rounds and member profiles
+
+For multiple-choice curiosities only, reply **to the bot's original question message**
+with one letter A–E (case-insensitive). Unquoted letters, replies to another message,
+late answers, and nonmembers are ignored. Only the first valid answer per verified
+member per round counts; responses are silent and do not consume the command cooldown.
+This includes the question selected by an unfiltered random challenge if it is a curiosity.
+At expiry or early solution, the bot publishes the answer, both lists of participants
+and their choices. Members who did not answer are not counted as wrong. Other subjects
+and legacy free-text curiosities remain ungraded.
+
+The existing version-1 private bank format is unchanged: the last five lines of
+`enunciado` are `A - ...` through `E - ...`, and the first line of `resolucao`
+is `Alternativa X.` (X is the correct letter). Keys never appear in question messages.
+Profiles calculate percentage as correct / completed answers, show zero participation
+as no recorded answers, and read current institutional roles from the private
+governance roster. The separate WhatsApp admin flag is also shown. Current group
+members can query profiles; this is public within the configured group only.
+
+Answers, completed scores, and hashed verified account alias links are stored in
+`state.sqlite` in the existing Docker volume. They are not committed to GitHub.
+Keep and back up that volume; deleting it deletes this history. Existing installations
+migrate automatically without resetting challenge history. The statistics begin with
+newly recorded responses; there is no reconstruction of previous chats.
 
 The timer starts at confirmed question delivery and lasts the requested integer number of minutes (1–20; default five). The duration is stored with the active challenge and survives restarts; the old database schema is migrated in place. At expiry the
 solution is automatically sent, subject to the existing delivery safeguards. If the bot

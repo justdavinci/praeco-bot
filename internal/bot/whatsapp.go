@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/safety"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -46,6 +47,12 @@ func (w *WhatsApp) Admit(ctx context.Context, m Message, p Participant) bool {
 		log.Printf("command admission failed: %v", e)
 	}
 	return ok
+}
+
+// Quiz answers are silent and deduplicated by the quiz store; they do not
+// consume the command cooldown, but must respect normal safety suspension.
+func (w *WhatsApp) AdmitAnswer(ctx context.Context) bool {
+	return w.Guard.Check(ctx, false) == nil
 }
 
 // BeginTyping exposes processing presence to command handlers. The queued
@@ -377,9 +384,17 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			}
 			text := e.Message.GetConversation()
 			var mentions []string
+			var quoteID string
 			if ex := e.Message.GetExtendedTextMessage(); ex != nil {
 				text = ex.GetText()
-				for _, raw := range ex.GetContextInfo().GetMentionedJID() {
+				info := ex.GetContextInfo()
+				if e.Info.IsGroup && info.GetStanzaID() != "" {
+					// WhatsApp reply metadata, never a pasted message ID or plain mention.
+					if remote := info.GetRemoteJID(); remote == "" || remote == chat.String() {
+						quoteID = info.GetStanzaID()
+					}
+				}
+				for _, raw := range info.GetMentionedJID() {
 					j, err := types.ParseJID(raw)
 					if err == nil && !j.IsEmpty() {
 						mentions = append(mentions, j.ToNonAD().String())
@@ -387,10 +402,11 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 				}
 			}
 			cmd, _ := Command(text)
-			if (e.Info.IsGroup && !Known(cmd)) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
+			answer := e.Info.IsGroup && quoteID != "" && provocation.Letter(text) != ""
+			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
 			target := q
 			if m.Private && controlKnown(cmd) {
 				target = controls

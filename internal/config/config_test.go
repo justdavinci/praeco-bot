@@ -34,3 +34,25 @@ func TestTypingMinimum(t *testing.T) {
 		})
 	}
 }
+
+func TestCertamenConfiguration(t *testing.T) {
+	t.Setenv("PRAECO_MONITOR_REPO", "owner/official")
+	t.Setenv("PRAECO_ADMIN_REPO", "owner/private")
+	t.Setenv("PRAECO_ADMIN_TOKEN", "test")
+	t.Setenv("PRAECO_GROUP_JID", "123@g.us")
+	for _, tt := range []struct {
+		group, times string
+		valid        bool
+	}{
+		{"", "", true}, {"456@g.us", "12:00,18:30", true},
+		{"123@g.us", "", false}, {"456@lid", "", false}, {"", "12:00", false},
+		{"456@g.us", "12:00,12:00", false}, {"456@g.us", "24:00", false}, {"456@g.us", "8:00", false},
+	} {
+		t.Setenv("PRAECO_CERTAMEN_JID", tt.group)
+		t.Setenv("PRAECO_CERTAMEN_TIMES", tt.times)
+		_, err := Load(true)
+		if (err == nil) != tt.valid {
+			t.Fatal(tt, err)
+		}
+	}
+}

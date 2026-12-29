@@ -58,7 +58,7 @@ docker compose up -d
 docker compose logs -f praeco
 ```
 
-Use `docker compose down` to stop the service. Keep the named data volume: it contains the WhatsApp session and the persistent announcement state. Do not use `down -v` for routine updates. Use one running instance for each configured group/session; distributed deployment is not supported.
+Use `docker compose down` to stop the service. Keep the named data volume: it contains the WhatsApp session and the persistent announcement state. Do not use `down -v` for routine updates. Use one running instance per WhatsApp session (including both main and Certamen groups); distributed deployment is not supported.
 
 ### Local development
 
@@ -340,7 +340,7 @@ the volume to circumvent the block. No new GitHub permissions or tokens are requ
 
 ## Provocationes — on-demand intellectual challenges
 
-The bot supports one active challenge in the configured group. The question bank and
+The bot supports one active challenge in the configured challenge group. The question bank and
 answer keys live **only in the private administration repository**. Set
 `PRAECO_PROVOCATIONS_PATH` (default `PROVOCATIONES.json`) to its path. If the file
 is missing or invalid, challenges are unavailable but other features continue to work.
@@ -367,8 +367,55 @@ No AI API is called; new exercises are loaded directly from the private reposito
 - `!$persona @member` — view another current group member's profile using a real mention.
 - `!$classificatio` or `!$cur ranking` — general curiosity leaderboard.
 - `!$classificatio historia` or `!$cur ranking historia` — category leaderboard.
-- `!$classificatio ajuda` — list the areas. Use `generalis` specifically for the
+- `!$classificatio hebdomadalis [area]` — current calendar week (Monday to Sunday).
+- `!$classificatio menstruus [area]` — current calendar month.
+- `!$classificatio hebdomadalis-praeterita [area]` / `!$classificatio menstruus-praeteritus [area]` — previous week/month.
+- `!$classificatio historicus [area]` — all-time leaderboard (default).
+- `!$honores` — list intellectual distinctions; earned titles appear in `!$persona`.
+- `!$classificatio ajuda` — list the areas and periods. Use `generalis` specifically for the
   general-knowledge category and no argument (or `geral`) for the overall ranking.
+
+### Dedicated Certamen group
+
+Create a separate WhatsApp group, add the linked bot account, and copy its JID
+using `docker compose stop praeco` then `docker compose run --rm praeco groups`.
+Keep your existing main `PRAECO_GROUP_JID` unchanged and add to your private `.env`:
+
+```dotenv
+PRAECO_CERTAMEN_JID=your-certamen-group-id@g.us
+# Optional daily schedule, in PRAECO_TIMEZONE:
+PRAECO_CERTAMEN_TIMES=12:00,18:00
+```
+
+Restart with `docker compose up -d --build`. Keep the existing named volume;
+finish any open challenge **before** changing the challenge group. An unfinished
+challenge cannot be moved between chats and is discarded at route change, but all
+completed scores, aliases and question rotation remain in the original namespace.
+When the Certamen JID is unset, legacy single-group operation remains available.
+
+Only Certamen receives questions, solutions and quoted quiz answers. The main group
+keeps moderation, governance, scripture, notices and calendar functions. Both
+groups can query profiles, honorary distinctions and the same leaderboard of
+verified current Certamen participants. The Certamen help lists only game commands;
+institutional write commands are ignored in that group. Certamen membership should
+be managed by the institution (it is not automatically synchronized across groups).
+
+Scheduled rounds are opt-in. Each configured time opens one random graded curiosity
+with a five-minute deadline. If another round is open, the slot is skipped. The
+schedule is daily, uses the configured timezone, does not replay missed slots after
+downtime, and persists claims to avoid duplicate scheduled starts on restart.
+Only a current WhatsApp administrator or verified monarch may reveal a scheduled
+round early; otherwise it expires normally. Empty schedule disables automatic rounds.
+
+Weekly and monthly rankings are calculated from completed answers submitted during
+each local calendar period; no points are deleted at boundaries. The previous
+period can also be consulted, using the current Certamen roster. Rankings remain
+available per category. The absolute historical score is unchanged.
+
+Honorary distinctions are earned from cumulative correct answers. The highest
+title in each series appears in the profile: Tiro (10), Studiosus (50), Magister
+Certaminis (150); Peritus (20 in one area) and Peritissimus (50 in one area).
+They do not grant roles, permissions or administrative privileges.
 
 ### Graded curiosity rounds and member profiles
 
@@ -405,7 +452,7 @@ is `Alternativa X.` (X is the correct letter). Keys never appear in question mes
 Profiles calculate percentage as correct / completed answers, show zero participation
 as no recorded answers, and read current institutional roles from the private
 governance roster. The separate WhatsApp admin flag is also shown. Current group
-members can query profiles; this is public within the configured group only.
+members can query profiles within their current configured group (main or Certamen).
 
 Scoring is separate from accuracy. Each correct answer earns 100 base points.
 Only the three fastest correct answers in each round receive the podium bonus:

@@ -27,13 +27,17 @@ type AreaStats struct {
 	Stats
 }
 
-func (g *Game) queryStats(ctx context.Context, tx *sql.Tx, member, category string) (Stats, error) {
+func (g *Game) queryStats(ctx context.Context, tx *sql.Tx, member, category string, periods ...Period) (Stats, error) {
 	var s Stats
 	query := "SELECT " + statsColumns + " FROM quiz_answers WHERE scope=? AND member_id=? AND graded=1"
 	args := []any{g.scope(), member}
 	if category != "" {
 		query += " AND category=?"
 		args = append(args, category)
+	}
+	if len(periods) > 0 && !periods[0].Start.IsZero() {
+		query += " AND answered_at>=? AND answered_at<?"
+		args = append(args, periods[0].Start.UnixMilli(), periods[0].End.UnixMilli())
 	}
 	err := tx.QueryRowContext(ctx, query, args...).Scan(s.scanArgs()...)
 	return s, err

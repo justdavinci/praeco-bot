@@ -125,5 +125,14 @@ func (h *Handler) handleProfile(ctx context.Context, m Message, args string, act
 	for _, a := range areas {
 		fmt.Fprintf(&areaText, "\n• %s: %d/%d (%s) — %d pts", provocation.CategoryLabel(a.Category), a.Correct, a.Total(), a.Accuracy(), a.Points())
 	}
-	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação:* %d pts\nBônus de velocidade: +%d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d%s\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.SpeedBonus, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total(), areaText.String()), "")
+	var honorsText strings.Builder
+	honorsText.WriteString("\n\n🎖️ *Distinções honoríficas*")
+	honors := provocation.Honors(stats, areas)
+	if len(honors) == 0 {
+		honorsText.WriteString("\nNenhuma distinção conquistada ainda.")
+	}
+	for _, honor := range honors {
+		fmt.Fprintf(&honorsText, "\n• %s", honor)
+	}
+	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação:* %d pts\nBônus de velocidade: +%d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d%s%s\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.SpeedBonus, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total(), areaText.String(), honorsText.String()), "")
 }

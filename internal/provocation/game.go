@@ -23,13 +23,16 @@ type Sender interface {
 	Send(context.Context, string, string) error
 }
 type Game struct {
-	DB     *sql.DB
-	Source Source
-	Sender Sender
-	Group  string
-	Now    func() time.Time
-	Logf   func(string, ...any)
-	mu     sync.Mutex
+	DB            *sql.DB
+	Source        Source
+	Sender        Sender
+	Group         string
+	StorageGroup  string // stable score/history namespace (original main group)
+	ScheduleTimes []string
+	Location      *time.Location
+	Now           func() time.Time
+	Logf          func(string, ...any)
+	mu            sync.Mutex
 }
 type active struct {
 	Question                   Question
@@ -46,7 +49,12 @@ func (g *Game) now() time.Time {
 	}
 	return time.Now()
 }
-func (g *Game) scope() string { return ledger.Fingerprint(g.Group) }
+func (g *Game) scope() string {
+	if g.StorageGroup != "" {
+		return ledger.Fingerprint(g.StorageGroup)
+	}
+	return ledger.Fingerprint(g.Group)
+}
 func (g *Game) Init() error {
 	_, e := g.DB.Exec(`
  CREATE TABLE IF NOT EXISTS provocation_active(scope TEXT PRIMARY KEY, question TEXT NOT NULL, owners TEXT NOT NULL, name TEXT NOT NULL, prompt_id TEXT NOT NULL, solution_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, reveal INTEGER NOT NULL DEFAULT 0, duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20));
@@ -85,7 +93,10 @@ func (g *Game) Init() error {
 	if e != nil {
 		return e
 	}
-	return g.initQuiz()
+	if e = g.initQuiz(); e != nil {
+		return e
+	}
+	return g.initRoute()
 }
 func (g *Game) get(ctx context.Context) (*active, error) {
 	var a active
@@ -294,6 +305,9 @@ func (g *Game) log(e error) {
 func (g *Game) Start(ctx context.Context, args string, ids []string, name string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	return g.startLocked(ctx, args, ids, name, false)
+}
+func (g *Game) startLocked(ctx context.Context, args string, ids []string, name string, automatic bool) string {
 	a, e := g.get(ctx)
 	if e != nil {
 		g.log(e)
@@ -326,13 +340,22 @@ func (g *Game) Start(ctx context.Context, args string, ids []string, name string
 	if e != nil {
 		return Help
 	}
-	if len(hashes(ids)) == 0 || !g.Sender.Connected() {
+	if (!automatic && len(hashes(ids)) == 0) || !g.Sender.Connected() {
 		return ""
 	}
 	all, e := g.Source.Load(ctx)
 	if e != nil {
 		g.log(e)
 		return "Banco de questões indisponível no momento."
+	}
+	if automatic {
+		var graded []Question
+		for _, q := range all {
+			if q.QuizKey() != "" {
+				graded = append(graded, q)
+			}
+		}
+		all = graded
 	}
 	q, ok, e := g.choose(ctx, all, f)
 	if e != nil {
@@ -416,6 +439,7 @@ func (g *Game) Tick(ctx context.Context) {
 	if a != nil {
 		g.log(g.advanceLocked(ctx, a))
 	}
+	g.scheduleLocked(ctx)
 }
 func (g *Game) Run(ctx context.Context) {
 	ticker := time.NewTicker(2 * time.Second)

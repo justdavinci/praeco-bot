@@ -11,12 +11,13 @@ import (
 )
 
 type Config struct {
-	Name, GroupJID, DataDir                                                      string
+	Name, GroupJID, CertamenJID, DataDir                                         string
 	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken                        string
 	AdminRepo, AdminBranch, AdminToken                                           string
 	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath, CuriositiesPath string
 	PublicToken, PublicHierarchyPath, PublicHistoryPath                          string
 	PollInterval                                                                 time.Duration
+	CertamenTimes                                                                []string
 	MaxWarnings                                                                  int
 	UserCooldown, FailurePause                                                   time.Duration
 	FailureThreshold, MentionDailyLimit                                          int
@@ -48,6 +49,7 @@ func Load(run bool) (Config, error) {
 	c := Config{
 		Name:                env("PRAECO_NAME", "Praeco"),
 		GroupJID:            env("PRAECO_GROUP_JID", ""),
+		CertamenJID:         env("PRAECO_CERTAMEN_JID", ""),
 		DataDir:             env("PRAECO_DATA_DIR", "./data"),
 		MonitorRepo:         env("PRAECO_MONITOR_REPO", ""),
 		MonitorBranch:       env("PRAECO_MONITOR_BRANCH", "main"),
@@ -85,6 +87,24 @@ func Load(run bool) (Config, error) {
 	}
 	if !strings.HasSuffix(c.GroupJID, "@g.us") {
 		return c, errors.New("PRAECO_GROUP_JID must be a WhatsApp group JID; use 'praeco groups'")
+	}
+	if c.CertamenJID != "" && (!strings.HasSuffix(c.CertamenJID, "@g.us") || c.CertamenJID == c.GroupJID) {
+		return c, errors.New("PRAECO_CERTAMEN_JID must be a different WhatsApp group JID")
+	}
+	if raw := env("PRAECO_CERTAMEN_TIMES", ""); raw != "" {
+		if c.CertamenJID == "" {
+			return c, errors.New("scheduled challenges require PRAECO_CERTAMEN_JID")
+		}
+		seen := map[string]bool{}
+		for _, value := range strings.Split(raw, ",") {
+			value = strings.TrimSpace(value)
+			t, e := time.Parse("15:04", value)
+			if e != nil || t.Format("15:04") != value || seen[value] {
+				return c, errors.New("PRAECO_CERTAMEN_TIMES must contain distinct HH:MM times separated by commas")
+			}
+			seen[value] = true
+			c.CertamenTimes = append(c.CertamenTimes, value)
+		}
 	}
 	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.ProvocationsPath, c.CuriositiesPath, c.PublicHierarchyPath, c.PublicHistoryPath} {
 		if v == "" || strings.ContainsAny(v, "\r\n") || strings.HasPrefix(v, "/") {

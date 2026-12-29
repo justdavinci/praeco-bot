@@ -25,6 +25,7 @@ const (
 	CalendarCommand  = "!$calendarium"
 	AgendaCommand    = "!$agenda"
 	NextCommand      = "!$proxima"
+	HonorsCommand    = "!$honores"
 )
 
 type Message struct {
@@ -53,18 +54,21 @@ type WarningStore interface {
 	Read(context.Context) (ledger.Ledger, error)
 }
 type Handler struct {
-	API               GroupAPI
-	Store             WarningStore
-	Group, Name       string
-	MaxWarnings       int
-	Location          *time.Location
-	Logf              func(string, ...any)
-	Now               func() time.Time
-	Governance        *governance.Store
-	GovernanceChanged func()
-	CalendarText      func(time.Time, string) string
-	Scripture         ScriptureAPI
-	Provocation       *provocation.Game
+	API                GroupAPI
+	Store              WarningStore
+	Group, Name        string
+	MaxWarnings        int
+	Location           *time.Location
+	Logf               func(string, ...any)
+	Now                func() time.Time
+	Governance         *governance.Store
+	GovernanceChanged  func()
+	CalendarText       func(time.Time, string) string
+	Scripture          ScriptureAPI
+	Provocation        *provocation.Game
+	CertamenOnly       bool     // this handler is the dedicated challenge group
+	RedirectChallenges bool     // main group has a separate Certamen
+	RankingAPI         GroupAPI // common Certamen roster for rankings
 }
 
 func Command(text string) (string, string) {
@@ -76,7 +80,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == HonorsCommand || c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -109,6 +113,12 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	cmd, args := Command(m.Text)
 	answer := m.QuoteID != "" && provocation.Letter(m.Text) != ""
+	if h.RedirectChallenges && answer {
+		return
+	}
+	if h.CertamenOnly && !answer && !certamenCommand(cmd) {
+		return
+	}
 	if answer {
 		if h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID) {
 			return
@@ -177,11 +187,26 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case HonorsCommand:
+		if args != "" {
+			reply("Uso: "+HonorsCommand, "")
+			return
+		}
+		reply(provocation.HonorsHelp, "")
 	case RankingCommand:
 		h.handleRanking(ctx, args, actor, ps, reply)
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
 	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
+		if h.RedirectChallenges {
+			sub, rest := Command(args)
+			if cmd == CurCommand && (sub == "ranking" || sub == "classificatio") {
+				h.handleRanking(ctx, rest, actor, ps, reply)
+			} else {
+				reply("⚔️ Os desafios acontecem exclusivamente no grupo Certamen. Use este comando lá.", "")
+			}
+			return
+		}
 		h.handleProvocation(ctx, cmd, args, actor, name, ps, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
@@ -192,6 +217,14 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			reply("Uso: "+HelpCommand, "")
 			return
 		}
+		if h.CertamenOnly {
+			reply("⚔️ *CERTAMEN — COMANDOS*\n\n*!$provocatio* [disciplina] [dificuldade] [tempo] — Desafio intelectual.\n*!$cur* [área] [dificuldade] [tempo] — Curiosidades.\n*!$solutio* / *!$resolutio* — Revelar solução.\n*!$provocatio-status* — Desafio ativo.\n*!$persona* [@membro] — Perfil e distinções.\n*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal.\n*!$honores* — Distinções honoríficas.\n\nUse !$cur ajuda ou !$classificatio ajuda para detalhes.", "")
+			return
+		}
+		gameHelp := "Use os comandos de desafio neste grupo."
+		if h.RedirectChallenges {
+			gameHelp = "⚔️ Os desafios e suas resoluções acontecem no grupo Certamen."
+		}
 		reply(fmt.Sprintf("🏛️ *%s — COMANDOS*\n\n"+
 			"*!$actiones* — Exibir comandos.\n"+
 			"*!$monitiones* — Consultar advertências vigentes.\n"+
@@ -201,12 +234,13 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$cur* [área] [dificuldade] [tempo] — Curiosidades (use !$cur ajuda).\n"+
 			"*!$solutio* (ou *!$resolutio*) — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
 			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
-			"*!$classificatio* [área] — Ranking de curiosidades (atalho: !$cur ranking).\n"+
-			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+
+			"*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal (atalho: !$cur ranking).\n"+
+			"*!$honores* — Distinções honoríficas.\n"+
+			"*!$provocatio-status* — Consultar desafio ativo.\n%s\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+
 			"*!$no-advertere ID [motivo]* — Revogar uma advertência por ID.\n\n"+
-			"Limite: %d advertências vigentes. O bot não bane membros automaticamente.", h.Name, h.MaxWarnings), "")
+			"Limite: %d advertências vigentes. O bot não bane membros automaticamente.", h.Name, gameHelp, h.MaxWarnings), "")
 	case HierarchyCommand:
 		if args != "" {
 			reply("Uso: "+HierarchyCommand, "")

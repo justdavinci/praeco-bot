@@ -323,9 +323,15 @@ func (w *WhatsApp) Participants(ctx context.Context) ([]Participant, error) {
 	return ps, nil
 }
 
-// Start listens only to new, original text messages in the configured group.
+// Start listens only to new, original text messages in the configured groups.
 // An event queue avoids running repository writes on WhatsApp's event handler.
-func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandler) uint32 {
+func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandler, certamen ...*Handler) uint32 {
+	handlers := map[string]*Handler{h.Group: h}
+	for _, extra := range certamen {
+		if extra != nil {
+			handlers[extra.Group] = extra
+		}
+	}
 	started := time.Now()
 	q := make(chan Message, 128)
 	controls := make(chan Message, 16)
@@ -356,7 +362,9 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 						private.Handle(commandCtx, m)
 					}
 				} else {
-					h.Handle(commandCtx, m)
+					if handler := handlers[m.Group]; handler != nil {
+						handler.Handle(commandCtx, m)
+					}
 				}
 				cancel()
 			}
@@ -371,7 +379,7 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			}
 			chat := e.Info.Chat.ToNonAD()
 			if e.Info.IsGroup {
-				if chat != w.Group.ToNonAD() {
+				if handlers[chat.String()] == nil {
 					return
 				}
 			} else if chat.Server != types.DefaultUserServer && chat.Server != types.HiddenUserServer {
@@ -407,7 +415,10 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: w.Group.ToNonAD().String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			if m.Private {
+				m.Group = w.Group.ToNonAD().String()
+			}
 			target := q
 			if m.Private && controlKnown(cmd) {
 				target = controls

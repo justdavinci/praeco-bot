@@ -26,6 +26,10 @@ type RankingEntry struct {
 // Resolve all known aliases before querying, so historical PN/LID accounts do
 // not earn duplicated points. Ambiguous identities are omitted entirely.
 func (g *Game) Ranking(ctx context.Context, members []RankingMember, category string) ([]RankingEntry, error) {
+	return g.RankingPeriod(ctx, members, category, Period{})
+}
+
+func (g *Game) RankingPeriod(ctx context.Context, members []RankingMember, category string, period Period) ([]RankingEntry, error) {
 	if category != "" && ParseCategory(category) != category {
 		return nil, errors.New("invalid ranking category")
 	}
@@ -70,7 +74,7 @@ func (g *Game) Ranking(ctx context.Context, members []RankingMember, category st
 		if counts[v.id] != 1 {
 			continue
 		}
-		stats, e := g.queryStats(ctx, tx, v.id, category)
+		stats, e := g.queryStats(ctx, tx, v.id, category, period)
 		if e != nil {
 			return nil, e
 		}

@@ -131,6 +131,16 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err != nil {
 		return err
 	}
+	certGroup := group
+	if c.CertamenJID != "" {
+		certGroup, err = bot.ParseGroup(c.CertamenJID)
+		if err != nil {
+			return err
+		}
+		if certGroup == group {
+			return errors.New("Certamen must be a separate group")
+		}
+	}
 	admin := githubapi.New(c.AdminToken)
 	startup, cancel := context.WithTimeout(ctx, 40*time.Second)
 	err = admin.RequirePrivate(startup, c.AdminRepo)
@@ -175,19 +185,30 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		return e == nil && !st.Hard
 	}
 	wa := &bot.WhatsApp{Client: cli, Group: group, Guard: guard, Queue: safety.NewQueue(ctx, guard), Typing: c.Typing, TypingMin: c.TypingMin}
+	gameWA := wa
+	if certGroup != group {
+		gameWA = &bot.WhatsApp{Client: cli, Group: certGroup, Guard: guard, Queue: wa.Queue, Typing: c.Typing, TypingMin: c.TypingMin}
+	}
 	gov := &governance.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.GovernancePath}
 	notices := &schedule.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.NoticesPath, Location: c.Location}
 	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, MentionDailyLimit: c.MentionDailyLimit, Sender: wa, Logf: log.Printf}
 	if err = planner.Init(); err != nil {
 		return err
 	}
-	game := &provocation.Game{DB: db, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.ProvocationsPath, CuriositiesPath: c.CuriositiesPath}, Sender: wa, Group: group.String(), Logf: log.Printf}
+	game := &provocation.Game{DB: db, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.ProvocationsPath, CuriositiesPath: c.CuriositiesPath}, Sender: gameWA, Group: certGroup.String(), StorageGroup: group.String(), ScheduleTimes: c.CertamenTimes, Location: c.Location, Logf: log.Printf}
 	if err = game.Init(); err != nil {
 		return err
 	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
 	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: scripture.New(), Provocation: game}
+	var certHandler *bot.Handler
+	if certGroup != group {
+		h.RedirectChallenges = true
+		h.RankingAPI = gameWA
+		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, CertamenOnly: true}
+		log.Printf("Certamen separate group enabled; %d daily scheduled slots", len(c.CertamenTimes))
+	}
 	var publisher *governance.Publisher
 	if c.PublicToken != "" {
 		publisher = &governance.Publisher{Source: gov, Public: githubapi.New(c.PublicToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Hierarchy: c.PublicHierarchyPath, History: c.PublicHistoryPath, Location: c.Location, Interval: c.PollInterval, Logf: log.Printf, Wake: make(chan struct{}, 1)}
@@ -196,14 +217,14 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
 	}
 	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Store: notices, Location: c.Location, Logf: log.Printf}
-	handlerID := wa.Start(ctx, h, private)
+	handlerID := wa.Start(ctx, h, private, certHandler)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {
 		return fmt.Errorf("WhatsApp initial connect: %w", err)
 	}
 	defer cli.Disconnect()
 	m := updates.Monitor{Fetcher: githubapi.New(c.MonitorToken), Sender: wa, State: state, Name: c.Name, Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.MonitorPath, Group: group.String(), Interval: c.PollInterval, AnnounceExisting: c.AnnounceExisting, AnnounceEdits: c.AnnounceEdits, Logf: log.Printf}
-	log.Printf("Praeco running; configured group only, announcement interval %s", c.PollInterval)
+	log.Printf("Praeco running; announcement interval %s", c.PollInterval)
 	plannerCtx, stopPlanner := context.WithCancel(ctx)
 	plannerDone := make(chan struct{})
 	go func() { defer close(plannerDone); planner.Run(plannerCtx) }()

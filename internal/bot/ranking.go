@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/justdavinci/praeco-bot/internal/provocation"
 )
@@ -13,7 +14,7 @@ const RankingCommand = "!$classificatio"
 const rankingLimit = 10
 
 func rankingHelp() string {
-	return "🏆 *CLASSIFICATIO — categorias*\n\n!$classificatio — ranking geral\n!$classificatio [área] — ranking por área\n\n" + provocation.CategoryHelp() + "\n\nAtalho: !$cur ranking [área]."
+	return "🏆 *CLASSIFICATIO*\n\n!$classificatio [período] [área]\nPeríodos: historicus (padrão), hebdomadalis (semana), menstruus (mês), hebdomadalis-praeterita (semana anterior), menstruus-praeteritus (mês anterior).\nEx.: !$classificatio semanal historia.\nSem área: geral; generalis: cultura geral.\n\n" + provocation.CategoryHelp() + "\n\nAtalho: !$cur ranking [período] [área]."
 }
 
 func (h *Handler) handleRanking(ctx context.Context, args string, actor Participant, ps []Participant, reply func(string, string)) {
@@ -21,12 +22,31 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 		reply("Ranking indisponível.", "")
 		return
 	}
-	args = strings.TrimSpace(args)
+	now := time.Now()
+	if h.Now != nil {
+		now = h.Now()
+	}
+	period := provocation.Period{Label: "Histórico"}
 	var category string
-	if args != "" && !strings.EqualFold(args, "geral") {
-		category = provocation.ParseCategory(args)
-		if category == "" {
+	var periodSet, areaSet bool
+	for _, arg := range strings.Fields(args) {
+		if p, ok := provocation.ParsePeriod(arg, now, h.Location); ok && !periodSet {
+			period, periodSet = p, true
+		} else if !areaSet && strings.EqualFold(arg, "geral") {
+			areaSet = true
+		} else if c := provocation.ParseCategory(arg); !areaSet && c != "" {
+			category, areaSet = c, true
+		} else {
 			reply(rankingHelp(), "")
+			return
+		}
+	}
+	// Both groups display the same ranking of current Certamen participants.
+	if h.RankingAPI != nil {
+		var err error
+		ps, err = h.RankingAPI.Participants(ctx)
+		if err != nil {
+			reply("Não foi possível consultar os participantes do Certamen.", "")
 			return
 		}
 	}
@@ -39,9 +59,9 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 		if !ok || verified.Primary != p.Primary {
 			continue
 		}
-		members = append(members, provocation.RankingMember{IDs: p.IDs, Name: p.Name, Self: p.Primary == actor.Primary})
+		members = append(members, provocation.RankingMember{IDs: p.IDs, Name: p.Name, Self: matches(actor.IDs, p)})
 	}
-	rows, err := h.Provocation.Ranking(ctx, members, category)
+	rows, err := h.Provocation.RankingPeriod(ctx, members, category, period)
 	if err != nil {
 		logf := h.Logf
 		if logf == nil {
@@ -56,7 +76,7 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 		heading = provocation.CategoryLabel(category)
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "🏆 *CLASSIFICATIO — %s*\n\n", heading)
+	fmt.Fprintf(&out, "🏆 *CLASSIFICATIO — %s*\n_%s_\n\n", heading, period.Display())
 	if len(rows) == 0 {
 		out.WriteString("Nenhuma resposta contabilizada nesta classificação.")
 		reply(out.String(), "")

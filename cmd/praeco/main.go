@@ -17,6 +17,7 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/anagram"
 	"github.com/justdavinci/praeco-bot/internal/bot"
 	"github.com/justdavinci/praeco-bot/internal/config"
+	"github.com/justdavinci/praeco-bot/internal/fabula"
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
@@ -210,6 +211,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		return err
 	}
 	anagramGame.Logf = log.Printf
+	fabulaGame := fabula.New(gameWA)
+	fabulaGame.Logf = log.Printf
 	bible := scripture.New()
 	liturgicalService := &liturgy.Service{Source: liturgy.NewClient(), Bible: bible}
 	dailyLiturgy := &liturgy.Daily{DB: db, Group: group.String(), Location: c.Location, Source: liturgicalService, Sender: wa, Logf: log.Printf}
@@ -218,12 +221,12 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame}
 	var certHandler *bot.Handler
 	if certGroup != group {
 		h.RedirectChallenges = true
 		h.RankingAPI = gameWA
-		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, CertamenOnly: true}
+		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame, CertamenOnly: true}
 		log.Printf("Certamen separate group enabled; %d daily scheduled slots", len(c.CertamenTimes))
 	}
 	var publisher *governance.Publisher
@@ -251,6 +254,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	go func() { defer close(gameDone); game.Run(plannerCtx) }()
 	anagramDone := make(chan struct{})
 	go func() { defer close(anagramDone); anagramGame.Run(plannerCtx) }()
+	fabulaDone := make(chan struct{})
+	go func() { defer close(fabulaDone); fabulaGame.Run(plannerCtx) }()
 	publisherDone := make(chan struct{})
 	if publisher != nil {
 		go func() { defer close(publisherDone); publisher.Run(plannerCtx) }()
@@ -263,6 +268,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	<-plannerDone
 	<-gameDone
 	<-anagramDone
+	<-fabulaDone
 	<-liturgyDone
 	return nil
 }

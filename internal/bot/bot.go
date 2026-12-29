@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/justdavinci/praeco-bot/internal/anagram"
+	"github.com/justdavinci/praeco-bot/internal/fabula"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/liturgy"
@@ -71,6 +72,7 @@ type Handler struct {
 	Liturgy            *liturgy.Service
 	Provocation        *provocation.Game
 	Anagram            *anagram.Game
+	Fabula             *fabula.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
 	RedirectChallenges bool     // main group has a separate Certamen
 	RankingAPI         GroupAPI // common Certamen roster for rankings
@@ -114,7 +116,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	cmd, args := Command(m.Text)
 	anagramAnswer := h.acceptsAnagramReply(m.QuoteID, m.Text)
-	answer := anagramAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
+	fabulaAnswer := h.acceptsFabulaReply(m.QuoteID, m.Text)
+	answer := fabulaAnswer || anagramAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
 	if h.RedirectChallenges && answer {
 		return
 	}
@@ -122,7 +125,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if answer {
-		if !anagramAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
+		if !fabulaAnswer && !anagramAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
 			return
 		}
 	} else if !Known(cmd) {
@@ -154,6 +157,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		name := actor.Name
 		if name == "" {
 			name = m.PushName
+		}
+		if fabulaAnswer {
+			h.Fabula.Contribute(ctx, m.QuoteID, m.Text, actor.IDs, m.ReceivedAt)
+			return
 		}
 		if anagramAnswer {
 			h.Anagram.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
@@ -207,6 +214,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleRanking(ctx, args, actor, ps, reply)
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
+	case FabulaCommand:
+		h.handleFabula(ctx, args, actor, name, ps, reply)
 	case AnagramCommand:
 		h.handleAnagram(ctx, args, actor, ps, reply)
 	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:

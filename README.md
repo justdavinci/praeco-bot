@@ -405,6 +405,31 @@ running session. Anagramma rounds and word rotation are in memory and reset on
 restart. When configured, the dedicated Certamen group hosts the game. Messages
 use the existing WhatsApp safety, typing and delivery queue.
 
+### Fabula — collaborative storytelling
+
+- `!$fabula [medieval|absurda|humoristica|filosofica]` — open a story, with a random style if omitted.
+- `!$fabula iungere` — join in arrival order.
+- `!$fabula incipere` — start early (organizer, group administrator or verified monarch).
+- `!$fabula status` — inspect the participants, current turn and time remaining.
+- `!$fabula omittere` — skip the current turn (current player, organizer, administrator or verified monarch).
+- `!$fabula finis` — end early and publish the story (organizer, administrator or verified monarch).
+- `!$fabula ajuda` — instructions.
+
+The organizer is automatically the first participant. Registration stays open for 90 seconds,
+then starts automatically with 2–8 players; without two players the story closes.
+The bot chooses from 24 original opening lines across four genres. Each player gets
+two turns in registration order, with 60 seconds to reply to their specific prompt
+with a single contribution of 3–200 characters. Missed turns are skipped automatically.
+Only the current verified participant's quoted reply is accepted. At the end, the bot
+publishes the complete collaborative story in order, attributing every contribution.
+Long stories are split between contributions, and their messages use the same guarded
+typing and delivery queue as all other messages.
+
+No AI API, scoring, private repository access or additional configuration is needed.
+Fabula is independent of the other games; its active story and recent opening history
+are stored in memory and reset on restart. The story is shared only in the configured
+game group, not published to GitHub, and the bot does not retain a permanent archive.
+
 ### Dedicated Certamen group
 
 Create a separate WhatsApp group, add the linked bot account, and copy its JID
@@ -423,7 +448,7 @@ challenge cannot be moved between chats and is discarded at route change, but al
 completed scores, aliases and question rotation remain in the original namespace.
 When the Certamen JID is unset, legacy single-group operation remains available.
 
-Only Certamen receives questions, solutions and quoted quiz or anagram answers. The main group
+Only Certamen receives questions, solutions, quoted quiz or anagram answers, and Fabula stories. The main group
 keeps moderation, governance, scripture, notices and calendar functions. Both
 groups can query profiles, honorary distinctions and the same leaderboard of
 verified current Certamen participants. The Certamen help lists only game commands;

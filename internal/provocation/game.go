@@ -180,7 +180,7 @@ func (g *Game) prompt(a *active) string {
 	q := a.Question
 	instructions := "Discuta no grupo."
 	if q.QuizKey() != "" {
-		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará. Acertos valem 100 pontos + até 50 de bônus de velocidade no primeiro minuto."
+		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará. Acertos valem 100 pontos; os três acertos mais rápidos ganham bônus de +50, +25 e +10 pontos."
 	}
 	discipline := q.DisciplineLabel()
 	if q.Discipline == "curiositates" && q.Category != "" {
@@ -265,6 +265,9 @@ func (g *Game) advanceLocked(ctx context.Context, a *active) error {
 	}
 	if !g.Sender.Connected() {
 		return nil
+	}
+	if e := g.preparePodium(ctx, a); e != nil {
+		return e
 	}
 	solution, e := g.solution(ctx, a)
 	if e != nil {

@@ -229,7 +229,8 @@ func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []str
 	// Clamp to zero and round to one tenth of a second for consistent ties.
 	elapsed := max(time.Duration(0), receivedAt.Sub(start)).Round(100 * time.Millisecond).Milliseconds()
 	correct := letter == a.Question.QuizKey()
-	bonus := speedBonus(correct, elapsed)
+	// Podium bonuses are awarded only when the challenge closes.
+	bonus := 0
 	category := a.Question.Category
 	if category == "" {
 		category = Unclassified
@@ -247,15 +248,61 @@ func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []str
 }
 
 const correctPoints = 100
-const maxSpeedBonus = 50
-const bonusWindowMS = 60_000
 
-// A fixed one-minute window is independent of the configurable quiz deadline.
-func speedBonus(correct bool, elapsedMS int64) int {
-	if !correct || elapsedMS >= bonusWindowMS {
-		return 0
+var podiumBonuses = [...]int{50, 25, 10}
+
+// Rank at closure, not at submission. Reset pending bonuses from older versions
+// and set each award exactly once, even if delivery is retried.
+func (g *Game) preparePodium(ctx context.Context, a *active) error {
+	if a.Question.QuizKey() == "" {
+		return nil
 	}
-	return int(maxSpeedBonus * (bonusWindowMS - max(0, elapsedMS)) / bonusWindowMS)
+	tx, err := g.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Only the pending round is affected. Previously graded answers are preserved.
+	if _, err = tx.ExecContext(ctx, "UPDATE quiz_answers SET speed_bonus=0 WHERE scope=? AND prompt_id=? AND graded=0", g.scope(), a.PromptID); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT member_id FROM quiz_answers WHERE scope=? AND prompt_id=? AND graded=0 AND correct=1 AND response_ms IS NOT NULL ORDER BY response_ms,answered_at,rowid LIMIT 3", g.scope(), a.PromptID)
+	if err != nil {
+		return err
+	}
+	var winners []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		winners = append(winners, id)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for i, id := range winners {
+		if _, err = tx.ExecContext(ctx, "UPDATE quiz_answers SET speed_bonus=? WHERE scope=? AND prompt_id=? AND member_id=? AND graded=0", podiumBonuses[i], g.scope(), a.PromptID, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func podiumMedal(bonus int) string {
+	switch bonus {
+	case 50:
+		return "🥇 1º"
+	case 25:
+		return "🥈 2º"
+	case 10:
+		return "🥉 3º"
+	default:
+		return ""
+	}
 }
 
 type Stats struct {
@@ -306,13 +353,13 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 	if a.Question.QuizKey() == "" {
 		return "", nil
 	}
-	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY response_ms IS NULL,response_ms,answered_at,lower(name),member_id", g.scope(), a.PromptID)
+	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY response_ms IS NULL,response_ms,answered_at,rowid", g.scope(), a.PromptID)
 	if err != nil {
 		return "", err
 	}
 	defer rows.Close()
-	var right, wrong, fastest []string
-	var best int64
+	var right, wrong []string
+	var winner, winnerTime string
 	for rows.Next() {
 		var name, letter string
 		var correct bool
@@ -327,14 +374,13 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 		}
 		line := fmt.Sprintf("• %s — %s — %s", name, letter, latency)
 		if correct {
-			right = append(right, fmt.Sprintf("%s — %d pts (+%d bônus)", line, correctPoints+bonus, bonus))
-			if elapsed.Valid {
-				if len(fastest) == 0 {
-					best = elapsed.Int64
-				}
-				if elapsed.Int64 == best {
-					fastest = append(fastest, name)
-				}
+			award := ""
+			if medal := podiumMedal(bonus); medal != "" {
+				award = fmt.Sprintf(" — %s (+%d bônus)", medal, bonus)
+			}
+			right = append(right, fmt.Sprintf("%s — %d pts%s", line, correctPoints+bonus, award))
+			if bonus == podiumBonuses[0] && elapsed.Valid {
+				winner, winnerTime = name, latency
 			}
 		} else {
 			wrong = append(wrong, line+" — 0 pts")
@@ -353,12 +399,8 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 		return strings.Join(names, "\n")
 	}
 	highlight := ""
-	if len(fastest) > 0 {
-		title := "Acerto mais rápido"
-		if len(fastest) > 1 {
-			title = "Acertos mais rápidos (empate)"
-		}
-		highlight = fmt.Sprintf("\n\n⚡ *%s:* %s — %s", title, strings.Join(fastest, ", "), FormatResponseTime(best))
+	if winner != "" {
+		highlight = fmt.Sprintf("\n\n⚡ *Acerto mais rápido:* %s — %s", winner, winnerTime)
 	}
 	return fmt.Sprintf("\n\n📊 *RESULTATA — %d resposta(s)*%s\n\n✅ *Acertaram (%d)*\n%s\n\n❌ *Erraram (%d)*\n%s", len(right)+len(wrong), highlight, len(right), format(right), len(wrong), format(wrong)), nil
 }

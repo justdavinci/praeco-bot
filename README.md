@@ -379,7 +379,7 @@ member per round counts; responses are silent and do not consume the command coo
 This includes the question selected by an unfiltered random challenge if it is a curiosity.
 At expiry or early solution, the bot publishes the answer, both lists of participants,
 their choices, response times and points, and highlights the fastest correct responder(s).
-Correct answers are ordered by response time, with ties at the displayed tenth of a second. Members who did not answer are not counted as wrong. Other subjects
+Correct answers are ordered by response time. If displayed times tie, actual receipt timestamps decide, then database insertion order as a final tie-breaker. Members who did not answer are not counted as wrong. Other subjects
 and legacy free-text curiosities remain ungraded.
 
 The bank stays compatible with older releases. An optional companion file named
@@ -407,55 +407,20 @@ as no recorded answers, and read current institutional roles from the private
 governance roster. The separate WhatsApp admin flag is also shown. Current group
 members can query profiles; this is public within the configured group only.
 
-Scoring is separate from accuracy. Each correct answer earns 100 base points plus a
-speed bonus of up to 50 whole points, decreasing linearly during the first 60 seconds:
-`floor(50 * max(0, 60s - elapsed) / 60s)`. Wrong answers earn zero points; an
-unanswered question does not affect the profile. The window is fixed regardless of
-the selected challenge duration. Elapsed time is measured from confirmed question
-delivery to receipt of the reply event by the bot (before queueing, group membership
-lookup or database work); timing is approximate and includes network latency.
-Only valid responses processed before the challenge closes count.
-Times are rounded to a tenth of a second before computing the bonus. Profiles show
-total points, accumulated speed bonus, average response time (all measured answers),
-average correct response time and fastest correct answer. Previously recorded answers
-retain their accuracy and 100 base points per correct answer but have no measured
-time or retrospective speed bonus. No timing value is invented for legacy data.
-
-Answers, completed scores, and hashed verified account alias links are stored in
-`state.sqlite` in the existing Docker volume. They are not committed to GitHub.
-Keep and back up that volume; deleting it deletes this history. Existing installations
-migrate automatically without resetting challenge history. The statistics begin with
-newly recorded responses; there is no reconstruction of previous chats.
-
-The timer starts at confirmed question delivery and lasts the requested integer number of minutes (1–20; default five). The duration is stored with the active challenge and survives restarts; the old database schema is migrated in place. At expiry the
-solution is automatically sent, subject to the existing delivery safeguards. If the bot
-is offline or suspended, a delivered question's solution waits until sending is permitted;
-an unconfirmed question expires without sending a separate solution. Active challenge
-snapshots, message IDs and question usage persist in the existing SQLite volume. The
-least-recently-used eligible questions are selected first; ties are randomized. A
-private answer key is not published with the public bot code.
-
-Example private file schema (add questions with stable unique IDs):
-
-```json
-{
-  "version": 1,
-  "questoes": [
-    {
-      "id": "LOG-001",
-      "disciplina": "logica",
-      "dificuldade": "elementaris",
-      "enunciado": "Se A implica B e A é verdadeiro, o que se segue?",
-      "resolucao": "B é verdadeiro, por modus ponens."
-    }
-  ]
-}
-```
-
-Allowed disciplines: `grammatica` (alias `latinitas` / `latim`), `logica`,
-`rhetorica`, `philosophia`, `poetica`, `mathematica`, `curiositates` (alias `curiosidades`). Difficulty keys:
-`elementaris`, `intermedius`, `provectus` (Portuguese aliases `fácil`, `médio`,
-`difícil`, `iniciante`, `intermediário`, `avançado`). A question can include an
-optional `fonte` string, shown with its solution. Keep copyrighted books themselves
-out of the public repository, use original or appropriately adapted exercises, and
-cite the precise edition and exercise when relevant.
+Scoring is separate from accuracy. Each correct answer earns 100 base points.
+Only the three fastest correct answers in each round receive the podium bonus:
+first +50, second +25, third +10; all other correct answers receive 100 points.
+Wrong answers earn zero points; unanswered questions do not affect the profile.
+If fewer than three participants answer correctly, only the available places are
+awarded. Bonuses are determined on closure (manual solution or expiry), not
+when an answer arrives. Among equal times rounded to a tenth of a second,
+the actual receipt timestamp (milliseconds) decides, then insertion order.
+Elapsed time is measured from confirmed question delivery to receipt of the
+reply event by the bot (before queueing, group membership lookup or database
+work); timing is approximate and includes network latency. Only valid responses
+processed before the challenge closes count.
+Profiles show total points, accumulated speed bonus, average response time,
+average correct response time and fastest correct answer.
+Already graded rounds retain their original points; the new podium rule applies
+to pending and future rounds. Historical answers with no recorded time are not
+eligible for a newly awarded speed bonus. No timing value is invented.

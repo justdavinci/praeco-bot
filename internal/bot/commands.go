@@ -36,6 +36,7 @@ var groupCommands = []groupCommand{
 	{VerbumCommand, "Jo 3,16", "Consultar versículo ou intervalo bíblico.", scriptureCommands},
 	{ProvocationCommand, "[disciplina] [dificuldade] [tempo]", "Desafio intelectual.", certamenCommands},
 	{CurCommand, "[área] [dificuldade] [tempo]", "Desafio de curiosidades.", certamenCommands},
+	{AnagramCommand, "[pt|latim|solutio|ajuda]", "Desembaralhar uma palavra; responda citando o desafio.", certamenCommands},
 	{SolutionCommand, "", "Revelar solução (solicitante, administrador ou Monarca).", certamenCommands},
 	{ResolutionCommand, "", "Atalho para !$solutio.", certamenCommands},
 	{ProvocationStatusCommand, "", "Consultar desafio ativo.", certamenCommands},

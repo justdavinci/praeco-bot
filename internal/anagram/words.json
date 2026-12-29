@@ -1,0 +1,472 @@
+[
+  {
+    "word": "lógica",
+    "language": "pt",
+    "hint": "Estudo das formas válidas de raciocínio."
+  },
+  {
+    "word": "gramática",
+    "language": "pt",
+    "hint": "Estudo da estrutura e das regras de uma língua."
+  },
+  {
+    "word": "retórica",
+    "language": "pt",
+    "hint": "Arte de persuadir pela palavra."
+  },
+  {
+    "word": "metafísica",
+    "language": "pt",
+    "hint": "Ramo da filosofia que investiga o ser enquanto ser."
+  },
+  {
+    "word": "filosofia",
+    "language": "pt",
+    "hint": "Investigação racional das questões fundamentais da realidade."
+  },
+  {
+    "word": "silogismo",
+    "language": "pt",
+    "hint": "Argumento dedutivo composto de duas premissas e uma conclusão."
+  },
+  {
+    "word": "premissa",
+    "language": "pt",
+    "hint": "Proposição da qual se infere uma conclusão."
+  },
+  {
+    "word": "conclusão",
+    "language": "pt",
+    "hint": "Proposição que se pretende estabelecer por meio de um argumento."
+  },
+  {
+    "word": "inferência",
+    "language": "pt",
+    "hint": "Passagem de uma ou mais proposições a outra."
+  },
+  {
+    "word": "dialética",
+    "language": "pt",
+    "hint": "Arte de examinar posições por meio de argumentos e objeções."
+  },
+  {
+    "word": "virtude",
+    "language": "pt",
+    "hint": "Disposição habitual para agir bem."
+  },
+  {
+    "word": "prudência",
+    "language": "pt",
+    "hint": "Virtude cardinal ligada ao discernimento do bem a realizar."
+  },
+  {
+    "word": "justiça",
+    "language": "pt",
+    "hint": "Virtude cardinal de dar a cada um o que lhe é devido."
+  },
+  {
+    "word": "fortaleza",
+    "language": "pt",
+    "hint": "Virtude cardinal que permite perseverar diante das dificuldades."
+  },
+  {
+    "word": "temperança",
+    "language": "pt",
+    "hint": "Virtude cardinal que modera os apetites e prazeres."
+  },
+  {
+    "word": "amizade",
+    "language": "pt",
+    "hint": "Vínculo de afeto e benevolência mútua."
+  },
+  {
+    "word": "verdade",
+    "language": "pt",
+    "hint": "Aquilo a que se opõe a falsidade."
+  },
+  {
+    "word": "sabedoria",
+    "language": "pt",
+    "hint": "Conhecimento profundo orientado pelos princípios mais elevados."
+  },
+  {
+    "word": "caridade",
+    "language": "pt",
+    "hint": "Virtude teologal do amor a Deus e ao próximo."
+  },
+  {
+    "word": "esperança",
+    "language": "pt",
+    "hint": "Virtude teologal pela qual se espera a bem-aventurança."
+  },
+  {
+    "word": "ciência",
+    "language": "pt",
+    "hint": "Conhecimento sistemático de um domínio de investigação."
+  },
+  {
+    "word": "história",
+    "language": "pt",
+    "hint": "Estudo dos acontecimentos humanos do passado."
+  },
+  {
+    "word": "poesia",
+    "language": "pt",
+    "hint": "Arte literária que explora a expressividade e o ritmo da linguagem."
+  },
+  {
+    "word": "epopeia",
+    "language": "pt",
+    "hint": "Poema narrativo extenso sobre feitos heroicos."
+  },
+  {
+    "word": "soneto",
+    "language": "pt",
+    "hint": "Composição poética tradicional de catorze versos."
+  },
+  {
+    "word": "metáfora",
+    "language": "pt",
+    "hint": "Figura de linguagem que transfere um sentido por semelhança."
+  },
+  {
+    "word": "analogia",
+    "language": "pt",
+    "hint": "Relação de correspondência ou semelhança entre realidades."
+  },
+  {
+    "word": "paradoxo",
+    "language": "pt",
+    "hint": "Enunciado que parece contrariar a opinião comum ou a lógica."
+  },
+  {
+    "word": "argumento",
+    "language": "pt",
+    "hint": "Conjunto de razões apresentadas em favor de uma conclusão."
+  },
+  {
+    "word": "conceito",
+    "language": "pt",
+    "hint": "Representação intelectual de uma realidade."
+  },
+  {
+    "word": "sujeito",
+    "language": "pt",
+    "hint": "Termo da oração sobre o qual se faz uma predicação."
+  },
+  {
+    "word": "predicado",
+    "language": "pt",
+    "hint": "Aquilo que se afirma do sujeito em uma proposição."
+  },
+  {
+    "word": "substantivo",
+    "language": "pt",
+    "hint": "Classe de palavras que designam seres, coisas ou noções."
+  },
+  {
+    "word": "adjetivo",
+    "language": "pt",
+    "hint": "Classe de palavras que atribuem qualidades ou características."
+  },
+  {
+    "word": "advérbio",
+    "language": "pt",
+    "hint": "Classe de palavras que modifica verbos, adjetivos ou outros membros da oração."
+  },
+  {
+    "word": "conjunção",
+    "language": "pt",
+    "hint": "Classe de palavras que liga orações ou termos equivalentes."
+  },
+  {
+    "word": "preposição",
+    "language": "pt",
+    "hint": "Palavra invariável que estabelece relação entre termos."
+  },
+  {
+    "word": "etimologia",
+    "language": "pt",
+    "hint": "Estudo da origem e da evolução das palavras."
+  },
+  {
+    "word": "sintaxe",
+    "language": "pt",
+    "hint": "Estudo das relações entre os elementos da oração."
+  },
+  {
+    "word": "fonética",
+    "language": "pt",
+    "hint": "Estudo dos sons da fala."
+  },
+  {
+    "word": "semântica",
+    "language": "pt",
+    "hint": "Estudo do significado linguístico."
+  },
+  {
+    "word": "aristotelismo",
+    "language": "pt",
+    "hint": "Tradição filosófica fundada no pensamento de Aristóteles."
+  },
+  {
+    "word": "escolástica",
+    "language": "pt",
+    "hint": "Tradição de investigação filosófica e teológica das escolas medievais."
+  },
+  {
+    "word": "patrística",
+    "language": "pt",
+    "hint": "Estudo do pensamento dos Padres da Igreja."
+  },
+  {
+    "word": "meditação",
+    "language": "pt",
+    "hint": "Exercício de reflexão atenta e recolhida sobre determinado objeto."
+  },
+  {
+    "word": "contemplação",
+    "language": "pt",
+    "hint": "Consideração atenta e prolongada de uma verdade ou realidade."
+  },
+  {
+    "word": "oração",
+    "language": "pt",
+    "hint": "Diálogo espiritual dirigido a Deus."
+  },
+  {
+    "word": "mosteiro",
+    "language": "pt",
+    "hint": "Casa onde vive uma comunidade monástica."
+  },
+  {
+    "word": "biblioteca",
+    "language": "pt",
+    "hint": "Lugar ou acervo destinado à guarda e consulta de livros."
+  },
+  {
+    "word": "manuscrito",
+    "language": "pt",
+    "hint": "Texto escrito à mão."
+  },
+  {
+    "word": "pergaminho",
+    "language": "pt",
+    "hint": "Material de escrita preparado a partir da pele de animais."
+  },
+  {
+    "word": "geometria",
+    "language": "pt",
+    "hint": "Ramo da matemática que estuda figuras e relações espaciais."
+  },
+  {
+    "word": "aritmética",
+    "language": "pt",
+    "hint": "Ramo da matemática que estuda números e suas operações."
+  },
+  {
+    "word": "astronomia",
+    "language": "pt",
+    "hint": "Ciência que estuda os astros e o universo."
+  },
+  {
+    "word": "música",
+    "language": "pt",
+    "hint": "Arte de organizar sons e silêncios no tempo."
+  },
+  {
+    "word": "harmonia",
+    "language": "pt",
+    "hint": "Combinação ordenada de sons simultâneos."
+  },
+  {
+    "word": "simetria",
+    "language": "pt",
+    "hint": "Correspondência regular entre partes de uma figura."
+  },
+  {
+    "word": "proporção",
+    "language": "pt",
+    "hint": "Relação de igualdade entre razões matemáticas."
+  },
+  {
+    "word": "essência",
+    "language": "pt",
+    "hint": "Aquilo pelo qual uma coisa é o que é."
+  },
+  {
+    "word": "potência",
+    "language": "pt",
+    "hint": "Capacidade de receber uma determinação ou realizar um ato."
+  },
+  {
+    "word": "veritas",
+    "language": "la",
+    "hint": "Em latim, verdade."
+  },
+  {
+    "word": "amicitia",
+    "language": "la",
+    "hint": "Em latim, amizade."
+  },
+  {
+    "word": "sapientia",
+    "language": "la",
+    "hint": "Em latim, sabedoria."
+  },
+  {
+    "word": "scientia",
+    "language": "la",
+    "hint": "Em latim, ciência ou conhecimento."
+  },
+  {
+    "word": "virtus",
+    "language": "la",
+    "hint": "Em latim, virtude ou valor."
+  },
+  {
+    "word": "prudentia",
+    "language": "la",
+    "hint": "Em latim, prudência."
+  },
+  {
+    "word": "iustitia",
+    "language": "la",
+    "hint": "Em latim, justiça."
+  },
+  {
+    "word": "fortitudo",
+    "language": "la",
+    "hint": "Em latim, fortaleza."
+  },
+  {
+    "word": "temperantia",
+    "language": "la",
+    "hint": "Em latim, temperança."
+  },
+  {
+    "word": "caritas",
+    "language": "la",
+    "hint": "Em latim, caridade."
+  },
+  {
+    "word": "spes",
+    "language": "la",
+    "hint": "Em latim, esperança."
+  },
+  {
+    "word": "anima",
+    "language": "la",
+    "hint": "Em latim, alma."
+  },
+  {
+    "word": "corpus",
+    "language": "la",
+    "hint": "Em latim, corpo."
+  },
+  {
+    "word": "mens",
+    "language": "la",
+    "hint": "Em latim, mente."
+  },
+  {
+    "word": "ratio",
+    "language": "la",
+    "hint": "Em latim, razão."
+  },
+  {
+    "word": "intellectus",
+    "language": "la",
+    "hint": "Em latim, intelecto ou entendimento."
+  },
+  {
+    "word": "voluntas",
+    "language": "la",
+    "hint": "Em latim, vontade."
+  },
+  {
+    "word": "libertas",
+    "language": "la",
+    "hint": "Em latim, liberdade."
+  },
+  {
+    "word": "memoria",
+    "language": "la",
+    "hint": "Em latim, memória."
+  },
+  {
+    "word": "natura",
+    "language": "la",
+    "hint": "Em latim, natureza."
+  },
+  {
+    "word": "essentia",
+    "language": "la",
+    "hint": "Em latim, essência."
+  },
+  {
+    "word": "potentia",
+    "language": "la",
+    "hint": "Em latim, potência."
+  },
+  {
+    "word": "forma",
+    "language": "la",
+    "hint": "Em latim, forma."
+  },
+  {
+    "word": "materia",
+    "language": "la",
+    "hint": "Em latim, matéria."
+  },
+  {
+    "word": "causa",
+    "language": "la",
+    "hint": "Em latim, causa."
+  },
+  {
+    "word": "finis",
+    "language": "la",
+    "hint": "Em latim, fim ou limite."
+  },
+  {
+    "word": "oratio",
+    "language": "la",
+    "hint": "Em latim, discurso ou oração."
+  },
+  {
+    "word": "scriptura",
+    "language": "la",
+    "hint": "Em latim, escrita ou escritura."
+  },
+  {
+    "word": "littera",
+    "language": "la",
+    "hint": "Em latim, letra."
+  },
+  {
+    "word": "discipulus",
+    "language": "la",
+    "hint": "Em latim, aluno ou discípulo."
+  },
+  {
+    "word": "lingua",
+    "language": "la",
+    "hint": "Em latim, língua."
+  },
+  {
+    "word": "magister",
+    "language": "la",
+    "hint": "Em latim, mestre."
+  },
+  {
+    "word": "studium",
+    "language": "la",
+    "hint": "Em latim, estudo, empenho ou dedicação."
+  },
+  {
+    "word": "lumen",
+    "language": "la",
+    "hint": "Em latim, luz."
+  }
+]

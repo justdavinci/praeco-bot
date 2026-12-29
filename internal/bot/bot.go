@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/justdavinci/praeco-bot/internal/anagram"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/liturgy"
@@ -69,6 +70,7 @@ type Handler struct {
 	Scripture          ScriptureAPI
 	Liturgy            *liturgy.Service
 	Provocation        *provocation.Game
+	Anagram            *anagram.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
 	RedirectChallenges bool     // main group has a separate Certamen
 	RankingAPI         GroupAPI // common Certamen roster for rankings
@@ -111,7 +113,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	cmd, args := Command(m.Text)
-	answer := m.QuoteID != "" && provocation.Letter(m.Text) != ""
+	anagramAnswer := h.acceptsAnagramReply(m.QuoteID, m.Text)
+	answer := anagramAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
 	if h.RedirectChallenges && answer {
 		return
 	}
@@ -119,7 +122,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if answer {
-		if h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID) {
+		if !anagramAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
 			return
 		}
 	} else if !Known(cmd) {
@@ -151,6 +154,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		name := actor.Name
 		if name == "" {
 			name = m.PushName
+		}
+		if anagramAnswer {
+			h.Anagram.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
+			return
 		}
 		if _, err := h.Provocation.RecordAnswerAt(ctx, m.QuoteID, m.Text, actor.IDs, name, m.ReceivedAt); err != nil {
 			logf("quiz answer persistence failed: %v", err)
@@ -200,6 +207,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleRanking(ctx, args, actor, ps, reply)
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
+	case AnagramCommand:
+		h.handleAnagram(ctx, args, actor, ps, reply)
 	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
 		if h.RedirectChallenges {
 			sub, rest := Command(args)

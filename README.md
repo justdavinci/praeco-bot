@@ -384,6 +384,27 @@ No AI API is called; new exercises are loaded directly from the private reposito
 - `!$classificatio ajuda` — list the areas and periods. Use `generalis` specifically for the
   general-knowledge category and no argument (or `geral`) for the overall ranking.
 
+### Anagramma — word game
+
+- `!$anagramma` or `!$anagramma pt` — unscramble a Portuguese word.
+- `!$anagramma latim` (or `la`) — unscramble a Latin word.
+- `!$anagramma solutio` — reveal and close the round; requester, administrator or verified monarch only.
+- `!$anagramma ajuda` — instructions.
+
+The bot sends shuffled letters and a clue. Members must reply to that specific
+message with the word (case and accents do not matter). The first correct answer
+wins; incorrect guesses are silent. After two minutes, the solution is revealed
+automatically. One Anagramma can be active at a time; its quoted replies and
+solution command are independent of Provocatio. Anagramma does not modify
+curiosity profiles, points, or rankings.
+
+The bundled, editable `internal/anagram/words.json` contains 94 original clue
+entries (60 Portuguese, 34 Latin), without group-specific data or API calls.
+Words do not repeat within each language until the bank is exhausted during a
+running session. Anagramma rounds and word rotation are in memory and reset on
+restart. When configured, the dedicated Certamen group hosts the game. Messages
+use the existing WhatsApp safety, typing and delivery queue.
+
 ### Dedicated Certamen group
 
 Create a separate WhatsApp group, add the linked bot account, and copy its JID
@@ -402,7 +423,7 @@ challenge cannot be moved between chats and is discarded at route change, but al
 completed scores, aliases and question rotation remain in the original namespace.
 When the Certamen JID is unset, legacy single-group operation remains available.
 
-Only Certamen receives questions, solutions and quoted quiz answers. The main group
+Only Certamen receives questions, solutions and quoted quiz or anagram answers. The main group
 keeps moderation, governance, scripture, notices and calendar functions. Both
 groups can query profiles, honorary distinctions and the same leaderboard of
 verified current Certamen participants. The Certamen help lists only game commands;

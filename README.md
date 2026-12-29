@@ -481,3 +481,28 @@ Profiles show net points, base points earned from correct answers, accumulated s
 average correct response time and fastest correct answer.
 Already graded rounds retain their original points. Historical answers with no recorded time are not
 eligible for a newly awarded speed bonus. No timing value is invented.
+### Illustrated winner and podium cards
+
+- `!$victor [period] [area]` shows the current positive-score leader (or the
+  winner of a finished period). Tied leaders share their position.
+- `!$podium [period] [area]` shows up to three positively scored members in
+  ranking order, retaining equal ranks. If more members tie at the cutoff, the
+  caption points to the text ranking. A nonpositive score cannot earn a podium.
+- Examples: `!$victor mensal`, `!$podium semanal historia`,
+  `!$podium menstruus-praeteritus`. The default is all-time, all areas.
+- `!$imago` shows the member's own photo consent; `!$imago permittere`
+  authorizes reuse of their own visible WhatsApp profile picture in illustrated
+  rankings in both configured groups, and `!$imago revocare` revokes permission
+  for future cards. Already sent images cannot be recalled. No other member or
+  administrator can opt someone in.
+
+Cards are rendered locally in Go using an original burgundy, parchment and gold
+medieval-inspired layout. Docker installs DejaVu Serif; standalone binaries
+have bundled Go-font fallbacks. The image includes a member's rank, net score,
+accuracy and honorary distinctions (lifetime titles, even for period rankings);
+the message caption lists all titles. Photos are requested only at display time
+for verified, opted-in members and only if WhatsApp allows the request. The
+original profile-photo URL, downloaded photo and finished card are not written
+to GitHub or disk. Revoked, unavailable or private photos use a stylized book
+seal. Portrait downloads are size/time limited, and the media message uses the
+same guarded, globally paced outgoing queue as text. No new token is required.

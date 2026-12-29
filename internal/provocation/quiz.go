@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
   PRIMARY KEY(scope,prompt_id,member_id)
 );
 CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,graded);
+CREATE TABLE IF NOT EXISTS quiz_portrait_consent (
+ scope TEXT NOT NULL, member_id TEXT NOT NULL, allowed INTEGER NOT NULL CHECK(allowed IN (0,1)),
+ changed_at INTEGER NOT NULL, PRIMARY KEY(scope,member_id)
+);
 `)
 	if err != nil {
 		return err
@@ -161,6 +165,17 @@ WHERE excluded.answered_at < quiz_answers.answered_at`, member, g.scope(), other
 			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM quiz_answers WHERE scope=? AND member_id=?", g.scope(), other); err != nil {
+			return "", err
+		}
+		// Merge consent with the newest explicit decision; denial wins equal timestamps.
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO quiz_portrait_consent(scope,member_id,allowed,changed_at)
+SELECT scope,?,allowed,changed_at FROM quiz_portrait_consent WHERE scope=? AND member_id=?
+ON CONFLICT(scope,member_id) DO UPDATE SET allowed=excluded.allowed,changed_at=excluded.changed_at
+WHERE excluded.changed_at>quiz_portrait_consent.changed_at OR (excluded.changed_at=quiz_portrait_consent.changed_at AND excluded.allowed=0)`, member, g.scope(), other); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM quiz_portrait_consent WHERE scope=? AND member_id=?", g.scope(), other); err != nil {
 			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE quiz_aliases SET member_id=? WHERE scope=? AND member_id=?", member, g.scope(), other); err != nil {

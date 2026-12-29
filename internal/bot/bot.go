@@ -80,7 +80,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == HonorsCommand || c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == VictorCommand || c == PodiumCommand || c == PortraitCommand || c == HonorsCommand || c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -187,6 +187,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case VictorCommand, PodiumCommand:
+		h.handleIllustrated(ctx, cmd, args, actor, ps, reply)
+	case PortraitCommand:
+		h.handlePortraitConsent(ctx, args, actor, reply)
 	case HonorsCommand:
 		if args != "" {
 			reply("Uso: "+HonorsCommand, "")
@@ -218,7 +222,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			return
 		}
 		if h.CertamenOnly {
-			reply("⚔️ *CERTAMEN — COMANDOS*\n\n*!$provocatio* [disciplina] [dificuldade] [tempo] — Desafio intelectual.\n*!$cur* [área] [dificuldade] [tempo] — Curiosidades.\n*!$solutio* / *!$resolutio* — Revelar solução.\n*!$provocatio-status* — Desafio ativo.\n*!$persona* [@membro] — Perfil e distinções.\n*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal.\n*!$honores* — Distinções honoríficas.\n\nUse !$cur ajuda ou !$classificatio ajuda para detalhes.", "")
+			reply("⚔️ *CERTAMEN — COMANDOS*\n\n*!$provocatio* [disciplina] [dificuldade] [tempo] — Desafio intelectual.\n*!$cur* [área] [dificuldade] [tempo] — Curiosidades.\n*!$solutio* / *!$resolutio* — Revelar solução.\n*!$provocatio-status* — Desafio ativo.\n*!$persona* [@membro] — Perfil e distinções.\n*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal.\n*!$honores* — Distinções honoríficas.\n*!$victor* [período] [área] — Campeão ilustrado.\n*!$podium* [período] [área] — Pódio ilustrado.\n*!$imago* — Autorizar ou revogar sua foto.\n\nUse !$cur ajuda ou !$classificatio ajuda para detalhes.", "")
 			return
 		}
 		gameHelp := "Use os comandos de desafio neste grupo."
@@ -236,6 +240,9 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
 			"*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal (atalho: !$cur ranking).\n"+
 			"*!$honores* — Distinções honoríficas.\n"+
+			"*!$victor* [período] [área] — Campeão ilustrado.\n"+
+			"*!$podium* [período] [área] — Pódio ilustrado.\n"+
+			"*!$imago* — Autorizar ou revogar sua foto.\n"+
 			"*!$provocatio-status* — Consultar desafio ativo.\n%s\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+

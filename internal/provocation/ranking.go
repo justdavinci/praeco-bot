@@ -18,6 +18,7 @@ type RankingMember struct {
 type RankingEntry struct {
 	Position int
 	Name     string
+	IDs      []string // verified identity aliases, never rendered
 	Self     bool
 	Stats
 }
@@ -85,7 +86,7 @@ func (g *Game) RankingPeriod(ctx context.Context, members []RankingMember, categ
 		if name == "" {
 			name = "Membro"
 		}
-		result = append(result, RankingEntry{Name: name, Self: v.member.Self, Stats: stats})
+		result = append(result, RankingEntry{Name: name, IDs: append([]string(nil), v.member.IDs...), Self: v.member.Self, Stats: stats})
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err

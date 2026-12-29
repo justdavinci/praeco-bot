@@ -207,6 +207,11 @@ func (w *WhatsApp) send(ctx context.Context, chat types.JID, text, id string, me
 	return w.enqueue(ctx, chat, text, id, mentions, false)
 }
 func (w *WhatsApp) enqueue(ctx context.Context, chat types.JID, text, id string, mentions []string, control bool) error {
+	return w.enqueueDelivery(ctx, chat, id, control, func(c context.Context) error {
+		return w.sendDirect(c, chat, text, id, mentions)
+	})
+}
+func (w *WhatsApp) enqueueDelivery(ctx context.Context, chat types.JID, id string, control bool, send func(context.Context) error) error {
 	return w.Queue.Send(safety.Job{
 		Context: ctx, Chat: chat.String(), ID: id, Control: control, Restriction: w.restriction,
 		Prepare: func(c context.Context) (time.Time, func()) {
@@ -221,11 +226,10 @@ func (w *WhatsApp) enqueue(ctx context.Context, chat types.JID, text, id string,
 			}
 		},
 		Send: func(c context.Context) error {
-			// Check again at the transport boundary, including emergency pause.
 			if e := w.Guard.Check(c, control); e != nil {
 				return e
 			}
-			return w.sendDirect(c, chat, text, id, mentions)
+			return send(c)
 		},
 	})
 }

@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -17,11 +18,7 @@ func rankingHelp() string {
 	return "🏆 *CLASSIFICATIO*\n\n!$classificatio [período] [área]\nPeríodos: historicus (padrão), hebdomadalis (semana), menstruus (mês), hebdomadalis-praeterita (semana anterior), menstruus-praeteritus (mês anterior).\nEx.: !$classificatio semanal historia.\nSem área: geral; generalis: cultura geral.\n\n" + provocation.CategoryHelp() + "\n\nAtalho: !$cur ranking [período] [área]."
 }
 
-func (h *Handler) handleRanking(ctx context.Context, args string, actor Participant, ps []Participant, reply func(string, string)) {
-	if h.Provocation == nil {
-		reply("Ranking indisponível.", "")
-		return
-	}
+func (h *Handler) rankingFilter(args string) (provocation.Period, string, error) {
 	now := time.Now()
 	if h.Now != nil {
 		now = h.Now()
@@ -37,17 +34,19 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 		} else if c := provocation.ParseCategory(arg); !areaSet && c != "" {
 			category, areaSet = c, true
 		} else {
-			reply(rankingHelp(), "")
-			return
+			return provocation.Period{}, "", errors.New("invalid ranking filter")
 		}
 	}
+	return period, category, nil
+}
+
+func (h *Handler) rankingRoster(ctx context.Context, actor Participant, ps []Participant) ([]provocation.RankingMember, []Participant, error) {
 	// Both groups display the same ranking of current Certamen participants.
 	if h.RankingAPI != nil {
 		var err error
 		ps, err = h.RankingAPI.Participants(ctx)
 		if err != nil {
-			reply("Não foi possível consultar os participantes do Certamen.", "")
-			return
+			return nil, nil, err
 		}
 	}
 	members := make([]provocation.RankingMember, 0, len(ps))
@@ -60,6 +59,24 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 			continue
 		}
 		members = append(members, provocation.RankingMember{IDs: p.IDs, Name: p.Name, Self: matches(actor.IDs, p)})
+	}
+	return members, ps, nil
+}
+
+func (h *Handler) handleRanking(ctx context.Context, args string, actor Participant, ps []Participant, reply func(string, string)) {
+	if h.Provocation == nil {
+		reply("Ranking indisponível.", "")
+		return
+	}
+	period, category, err := h.rankingFilter(args)
+	if err != nil {
+		reply(rankingHelp(), "")
+		return
+	}
+	members, _, err := h.rankingRoster(ctx, actor, ps)
+	if err != nil {
+		reply("Não foi possível consultar os participantes do Certamen.", "")
+		return
 	}
 	rows, err := h.Provocation.RankingPeriod(ctx, members, category, period)
 	if err != nil {

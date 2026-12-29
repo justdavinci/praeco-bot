@@ -70,7 +70,7 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 
 func certamenCommand(cmd string) bool {
 	switch cmd {
-	case HelpCommand, HonorsCommand, ProfileCommand, RankingCommand, ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
+	case HelpCommand, HonorsCommand, ProfileCommand, RankingCommand, VictorCommand, PodiumCommand, PortraitCommand, ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
 		return true
 	default:
 		return false

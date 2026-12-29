@@ -28,8 +28,8 @@ func TestScriptureCommands(t *testing.T) {
 		handler.Handle(context.Background(), Message{Group: groupID, SenderIDs: []string{actor}, Text: text, ID: "x", Private: private})
 	}
 	send("g@g.us", "member@lid", "!$actiones", false)
-	if !strings.Contains(group.replies[len(group.replies)-1], ScriptureCommand) || strings.Contains(group.replies[len(group.replies)-1], VerbumCommand) {
-		t.Fatal("help must advertise only the guide")
+	if !strings.Contains(group.replies[len(group.replies)-1], ScriptureCommand) || !strings.Contains(group.replies[len(group.replies)-1], VerbumCommand) {
+		t.Fatal("help must advertise the guide and verse lookup")
 	}
 	send("g@g.us", "member@lid", "!$scriptura", false)
 	if !strings.Contains(strings.Join(group.replies, "\n"), "!$verbum Jo 3,16") {

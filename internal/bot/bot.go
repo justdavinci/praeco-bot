@@ -79,10 +79,6 @@ func Command(text string) (string, string) {
 	}
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
-func Known(c string) bool {
-	return c == VictorCommand || c == PodiumCommand || c == PortraitCommand || c == HonorsCommand || c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
-}
-
 func matches(ids []string, p Participant) bool {
 	for _, a := range ids {
 		if a != "" {
@@ -221,33 +217,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			reply("Uso: "+HelpCommand, "")
 			return
 		}
-		if h.CertamenOnly {
-			reply("⚔️ *CERTAMEN — COMANDOS*\n\n*!$provocatio* [disciplina] [dificuldade] [tempo] — Desafio intelectual.\n*!$cur* [área] [dificuldade] [tempo] — Curiosidades.\n*!$solutio* / *!$resolutio* — Revelar solução.\n*!$provocatio-status* — Desafio ativo.\n*!$persona* [@membro] — Perfil e distinções.\n*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal.\n*!$honores* — Distinções honoríficas.\n*!$victor* [período] [área] — Campeão ilustrado.\n*!$podium* [período] [área] — Pódio ilustrado.\n*!$imago* — Autorizar ou revogar sua foto.\n\nUse !$cur ajuda ou !$classificatio ajuda para detalhes.", "")
-			return
-		}
-		gameHelp := "Use os comandos de desafio neste grupo."
-		if h.RedirectChallenges {
-			gameHelp = "⚔️ Os desafios e suas resoluções acontecem no grupo Certamen."
-		}
-		reply(fmt.Sprintf("🏛️ *%s — COMANDOS*\n\n"+
-			"*!$actiones* — Exibir comandos.\n"+
-			"*!$monitiones* — Consultar advertências vigentes.\n"+
-			"*!$hierarchia* — Consultar hierarquia institucional.\n"+
-			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n"+
-			"*!$provocatio [disciplina] [dificuldade] [tempo]* — Desafio intelectual (use ajuda para modalidades).\n"+
-			"*!$cur* [área] [dificuldade] [tempo] — Curiosidades (use !$cur ajuda).\n"+
-			"*!$solutio* (ou *!$resolutio*) — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
-			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
-			"*!$classificatio* [período] [área] — Ranking histórico, semanal ou mensal (atalho: !$cur ranking).\n"+
-			"*!$honores* — Distinções honoríficas.\n"+
-			"*!$victor* [período] [área] — Campeão ilustrado.\n"+
-			"*!$podium* [período] [área] — Pódio ilustrado.\n"+
-			"*!$imago* — Autorizar ou revogar sua foto.\n"+
-			"*!$provocatio-status* — Consultar desafio ativo.\n%s\n\n"+
-			"*Administradores*\n"+
-			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+
-			"*!$no-advertere ID [motivo]* — Revogar uma advertência por ID.\n\n"+
-			"Limite: %d advertências vigentes. O bot não bane membros automaticamente.", h.Name, gameHelp, h.MaxWarnings), "")
+		reply(h.publicHelp(), "")
 	case HierarchyCommand:
 		if args != "" {
 			reply("Uso: "+HierarchyCommand, "")

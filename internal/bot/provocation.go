@@ -67,12 +67,3 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 		reply(msg, "")
 	}
 }
-
-func certamenCommand(cmd string) bool {
-	switch cmd {
-	case HelpCommand, HonorsCommand, ProfileCommand, RankingCommand, VictorCommand, PodiumCommand, PortraitCommand, ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
-		return true
-	default:
-		return false
-	}
-}

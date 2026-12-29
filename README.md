@@ -81,14 +81,18 @@ Update and reload the environment with the group JID before `run`. The default l
 
 ## Commands
 
-Command names and responses are in Portuguese/Latin.
+Command names and responses are in Portuguese/Latin. Public help groups commands by purpose and is generated from the group command inventory. The dedicated Certamen help lists only its own commands. The Monarca's appointment/removal commands and private secretariat/emergency controls remain unlisted in public help.
 
 | Command | Permission | Operation |
 | --- | --- | --- |
 | `!$actiones` | Any group member | Show commands |
 | `!$monitiones` | Any group member | List current warnings for group members |
 | `!$hierarchia` | Any group member | Show the institutional hierarchy |
-| `!$scriptura` | Any group member | Guide to biblical books and verse lookup |
+| `!$calendarium` | Any main group member | Upcoming institutional activities |
+| `!$agenda` | Any main group member | Today's remaining activities |
+| `!$proxima` | Any main group member | Next activity |
+| `!$scriptura` | Any main group member | Guide to biblical books and verse lookup |
+| `!$verbum Jo 3,16` | Any main group member | Look up a Bible verse or range |
 | `!$advertere @membro motivo` | Group administrator | Issue a warning using a real WhatsApp mention |
 | `!$no-advertere M-ID [motivo]` | Group administrator | Revoke a specific warning by its complete ID |
 
@@ -202,7 +206,7 @@ Place entries in `CALENDARIO.md` like this:
 Leitura e discussão do texto selecionado.
 ```
 
-Reminders are relative to the event start. Use `0m` for a notice at the start. Omitting reminders lists the event without automatic reminders. Cancel by setting `Estado: cancelado`; reschedule by editing the date/time while preserving the activity ID. The public calendar is refreshed every three minutes or the configured poll interval, whichever is longer, to conserve anonymous API requests. A separate read-only monitor token is recommended for frequent polling. Commands available to current group members: `!$calendarium` (up to 20 future activities), `!$agenda` (today's remaining activities), `!$proxima` (next activity). These optional calendar commands do not appear in public help.
+Reminders are relative to the event start. Use `0m` for a notice at the start. Omitting reminders lists the event without automatic reminders. Cancel by setting `Estado: cancelado`; reschedule by editing the date/time while preserving the activity ID. The public calendar is refreshed every three minutes or the configured poll interval, whichever is longer, to conserve anonymous API requests. A separate read-only monitor token is recommended for frequent polling. Commands available to current group members: `!$calendarium` (up to 20 future activities), `!$agenda` (today's remaining activities), `!$proxima` (next activity). All three commands are listed in the institutional section of the main group's public help.
 
 The persisted delivery records share the SQLite state volume with announcement checkpoints. Due notices are retried for at most 15 minutes, and late pre-event reminders are never sent after the event starts. Repository fetch or parsing failures stop that source's new deliveries until it becomes readable again. Changes made just before a deadline may not be picked up until the next poll. A message already accepted for sending cannot be recalled by cancellation. As with announcements, delivery is best-effort, not exactly-once; keep the state volume across updates.
 
@@ -273,7 +277,7 @@ Every successful appointment or removal requests an immediate synchronization. A
 
 ### Scripture lookup
 
-Every current group member may use `!$scriptura` (also listed in `!$actiones`) to display all 73 Catholic biblical books, their Portuguese abbreviations and chapter counts, along with verse lookup instructions. The lookup command is `!$verbum`:
+Every current group member may use `!$scriptura` (also listed in `!$actiones`) to display all 73 Catholic biblical books, their Portuguese abbreviations and chapter counts, along with verse lookup instructions. The lookup command is `!$verbum`, also listed directly in public help:
 
 ```text
 !$verbum jo 3,16

@@ -66,7 +66,7 @@ func CategoryHelp() string {
 	return strings.Join(lines, "\n")
 }
 func CurHelp() string {
-	return "⚔️ *CURIOSITATES*\n\n!$cur [área] [dificuldade] [tempo]\n\n" + CategoryHelp() + "\n\nDificuldades: elementaris, intermedius, provectus. Prazo: 1–20 minutos (padrão 5).\nExemplos: !$cur historia; !$cur astronomia 10min; !$cur 3min.\n\nCite a pergunta e responda A–E. !$solutio revela; !$persona mostra o desempenho."
+	return "⚔️ *CURIOSITATES*\n\n!$cur [área] [dificuldade] [tempo]\n\n" + CategoryHelp() + "\n\nDificuldades: elementaris, intermedius, provectus. Prazo: 1–20 minutos (padrão 5).\nExemplos: !$cur historia; !$cur astronomia 10min; !$cur 3min.\n\nCite a pergunta e responda A–E. !$solutio revela; !$persona mostra o desempenho. !$cur ranking [área] mostra a classificação."
 }
 func (q Question) CuriosityCategory() string {
 	if q.Discipline != "curiositates" {

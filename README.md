@@ -365,6 +365,10 @@ No AI API is called; new exercises are loaded directly from the private reposito
   monarch can reveal early.
 - `!$persona` — view your profile and completed curiosity scores.
 - `!$persona @member` — view another current group member's profile using a real mention.
+- `!$classificatio` or `!$cur ranking` — general curiosity leaderboard.
+- `!$classificatio historia` or `!$cur ranking historia` — category leaderboard.
+- `!$classificatio ajuda` — list the areas. Use `generalis` specifically for the
+  general-knowledge category and no argument (or `geral`) for the overall ranking.
 
 ### Graded curiosity rounds and member profiles
 
@@ -389,6 +393,11 @@ answer, so a later recategorization does not change past scores. Prior completed
 answers without stored category remain in the general score and appear as
 unclassified history, because their original question identity was not retained.
 The profile includes per-area accuracy and points for areas with participation.
+Leaderboards rank current, verified group members with completed answers by accumulated
+points (base correct-answer points plus speed bonus). Equal points share the same
+position. The first ten are displayed, along with the requester's position when ranked.
+Former members and open challenges are excluded. General rankings preserve all historical
+points; area rankings include only answers recorded in that category.
 
 The existing version-1 private bank format is unchanged: the last five lines of
 `enunciado` are `A - ...` through `E - ...`, and the first line of `resolucao`

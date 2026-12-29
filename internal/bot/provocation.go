@@ -22,6 +22,11 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 	var msg string
 	switch cmd {
 	case CurCommand:
+		sub, rest := Command(args)
+		if sub == "ranking" || sub == "classificatio" {
+			h.handleRanking(ctx, rest, actor, ps, reply)
+			return
+		}
 		if strings.EqualFold(args, "ajuda") || strings.EqualFold(args, "help") {
 			msg = provocation.CurHelp()
 			break

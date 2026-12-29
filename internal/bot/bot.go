@@ -76,7 +76,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == ProfileCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == ProfileCommand || c == RankingCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -177,6 +177,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case RankingCommand:
+		h.handleRanking(ctx, args, actor, ps, reply)
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
 	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
@@ -199,6 +201,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$cur* [área] [dificuldade] [tempo] — Curiosidades (use !$cur ajuda).\n"+
 			"*!$solutio* (ou *!$resolutio*) — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
 			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
+			"*!$classificatio* [área] — Ranking de curiosidades (atalho: !$cur ranking).\n"+
 			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+
 			"*Administradores*\n"+
 			"*!$advertere @membro motivo* — Emitir advertência. Use uma menção real.\n"+

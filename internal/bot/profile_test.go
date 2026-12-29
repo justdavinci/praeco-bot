@@ -99,8 +99,20 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 	if !strings.Contains(api.replies[1], "Acertos: 1") {
 		t.Fatal(api.replies)
 	}
+	send("rank", "member@lid", "!$classificatio", "")
+	if len(api.replies) != 3 || !strings.Contains(api.replies[2], "CLASSIFICATIO — Geral") || !strings.Contains(api.replies[2], "1. Member") {
+		t.Fatal(api.replies)
+	}
+	send("rank-area", "owner@lid", "!$cur ranking historia", "")
+	if len(api.replies) != 4 || !strings.Contains(api.replies[3], "CLASSIFICATIO — História") || !strings.Contains(api.replies[3], "1. Member") {
+		t.Fatal(api.replies)
+	}
+	send("rank-empty", "owner@lid", "!$classificatio astronomia", "")
+	if len(api.replies) != 5 || !strings.Contains(api.replies[4], "Nenhuma resposta") {
+		t.Fatal(api.replies)
+	}
 	send("unauthorized", "not-in-group", "!$persona", "")
-	if len(api.replies) != 2 {
+	if len(api.replies) != 5 {
 		t.Fatal(api.replies)
 	}
 }

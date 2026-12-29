@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/justdavinci/praeco-bot/internal/duellum"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/liturgy"
@@ -27,7 +28,7 @@ const (
 
 func PrivateKnown(c string) bool {
 	switch c {
-	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, PortraitCommand, LiturgyCommand:
+	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, PortraitCommand, LiturgyCommand, DuellumCommand:
 		return true
 	}
 	return false
@@ -41,6 +42,8 @@ type PrivateHandler struct {
 	API         PrivateAPI
 	Scheduler   *schedule.Scheduler
 	Provocation *provocation.Game
+	Duellum     *duellum.Game
+	DuelAPI     GroupAPI
 	Governance  *governance.Store
 	Liturgy     *liturgy.Daily
 	Store       *schedule.Store
@@ -55,6 +58,10 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 	}
 	cmd, args := Command(m.Text)
 	if !PrivateKnown(cmd) {
+		return
+	}
+	if cmd == DuellumCommand {
+		h.handleDuelAnswer(ctx, m, args)
 		return
 	}
 	reply := func(text string) {

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/justdavinci/praeco-bot/internal/anagram"
+	"github.com/justdavinci/praeco-bot/internal/duellum"
 	"github.com/justdavinci/praeco-bot/internal/fabula"
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
@@ -73,6 +74,7 @@ type Handler struct {
 	Provocation        *provocation.Game
 	Anagram            *anagram.Game
 	Fabula             *fabula.Game
+	Duellum            *duellum.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
 	RedirectChallenges bool     // main group has a separate Certamen
 	RankingAPI         GroupAPI // common Certamen roster for rankings
@@ -214,6 +216,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleRanking(ctx, args, actor, ps, reply)
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
+	case DuellumCommand:
+		h.handleDuellum(ctx, args, event, name, m, actor, ps, reply)
 	case FabulaCommand:
 		h.handleFabula(ctx, args, actor, name, ps, reply)
 	case AnagramCommand:

@@ -17,6 +17,7 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/anagram"
 	"github.com/justdavinci/praeco-bot/internal/bot"
 	"github.com/justdavinci/praeco-bot/internal/config"
+	"github.com/justdavinci/praeco-bot/internal/duellum"
 	"github.com/justdavinci/praeco-bot/internal/fabula"
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"github.com/justdavinci/praeco-bot/internal/governance"
@@ -213,6 +214,11 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	anagramGame.Logf = log.Printf
 	fabulaGame := fabula.New(gameWA)
 	fabulaGame.Logf = log.Printf
+	duelStore := duellum.Store{DB: db, Scope: ledger.Fingerprint(group.String())}
+	if err = duelStore.Init(); err != nil {
+		return err
+	}
+	duelGame := &duellum.Game{Store: duelStore, Source: provocation.Repository{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.DuelsPath}, Sender: gameWA, Logf: log.Printf}
 	bible := scripture.New()
 	liturgicalService := &liturgy.Service{Source: liturgy.NewClient(), Bible: bible}
 	dailyLiturgy := &liturgy.Daily{DB: db, Group: group.String(), Location: c.Location, Source: liturgicalService, Sender: wa, Logf: log.Printf}
@@ -221,12 +227,12 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame, Duellum: duelGame}
 	var certHandler *bot.Handler
 	if certGroup != group {
 		h.RedirectChallenges = true
 		h.RankingAPI = gameWA
-		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame, CertamenOnly: true}
+		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, Fabula: fabulaGame, Duellum: duelGame, CertamenOnly: true}
 		log.Printf("Certamen separate group enabled; %d daily scheduled slots", len(c.CertamenTimes))
 	}
 	var publisher *governance.Publisher
@@ -236,7 +242,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	} else {
 		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
 	}
-	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Governance: gov, Liturgy: dailyLiturgy, Store: notices, Location: c.Location, Logf: log.Printf}
+	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Duellum: duelGame, DuelAPI: gameWA, Governance: gov, Liturgy: dailyLiturgy, Store: notices, Location: c.Location, Logf: log.Printf}
 	handlerID := wa.Start(ctx, h, private, certHandler)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {
@@ -256,6 +262,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	go func() { defer close(anagramDone); anagramGame.Run(plannerCtx) }()
 	fabulaDone := make(chan struct{})
 	go func() { defer close(fabulaDone); fabulaGame.Run(plannerCtx) }()
+	duelDone := make(chan struct{})
+	go func() { defer close(duelDone); duelGame.Run(plannerCtx) }()
 	publisherDone := make(chan struct{})
 	if publisher != nil {
 		go func() { defer close(publisherDone); publisher.Run(plannerCtx) }()
@@ -269,6 +277,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	<-gameDone
 	<-anagramDone
 	<-fabulaDone
+	<-duelDone
 	<-liturgyDone
 	return nil
 }
@@ -315,6 +324,11 @@ func main() {
 		fmt.Println(st.String())
 		return
 	}
+	instanceLock, err := lockInstance(c.DataDir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer instanceLock.Close()
 	cli, container, err := openWhatsApp(ctx, c)
 	if err != nil {
 		log.Fatal(err)

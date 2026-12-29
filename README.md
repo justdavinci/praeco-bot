@@ -430,6 +430,37 @@ Fabula is independent of the other games; its active story and recent opening hi
 are stored in memory and reset on restart. The story is shared only in the configured
 game group, not published to GitHub, and the bot does not retain a permanent archive.
 
+### Duellum — individual intellectual competition
+
+- `!$duellum @member [discipline]` — challenge a verified member using a real WhatsApp mention. Choose logica, grammatica, rhetorica, philosophia, poetica, mathematica, curiositates, or mista (default).
+- `!$duellum accepto` / `!$duellum recuso` — only the challenged member may accept or decline.
+- `!$duellum concedo` — withdraw or concede; `!$duellum status` — current score.
+- `!$duellum ranking` — persistent Elo leaderboard and distinctions; `!$duellum ajuda` — instructions.
+
+There is one duel at a time. The invite expires after 60 seconds. Five multiple-choice
+questions are shown in the game group; the first valid submission, made privately
+using the unique round code printed in the prompt (e.g. `!$duellum ABC123-1 B`),
+is final. The 30-second timer starts only after the question is delivered. Answers are
+recorded silently and both choices are revealed only when the turn ends. Correct
+answers earn one point; missed or incorrect answers earn zero. Up to three distinct
+tie-break rounds are available; a remaining tie counts as a draw. A wholly unanswered
+duel is void. Declined/expired invitations do not change ratings.
+
+The private question bank `DUELLA.json` (configure `PRAECO_DUELS_PATH`) uses
+the existing version-1 question format, with A–E choices and an answer beginning
+`Alternativa X.`. Each discipline needs at least eight distinct graded questions.
+Keys stay in the private administrative repository. The independent Elo starts
+at 1500 (K=32), with results and current members' rankings persisted in SQLite.
+Titles are unlocked at one, ten, 25 and 100 wins, and ten consecutive wins.
+No curiosity scores are changed. One durable reservation and one atomic
+settlement per duel ID prevent duplicate points; unfinished duels are voided
+without rating changes at restart. Duels share the existing WhatsApp send queue.
+
+The process also takes an exclusive OS file lock on its data volume before
+opening a WhatsApp session, preventing another `run`, `pair` or `groups` process
+from using that same volume concurrently. Keep exactly one deployment and the
+same data volume; independent copies of the volume cannot share this lock.
+
 ### Dedicated Certamen group
 
 Create a separate WhatsApp group, add the linked bot account, and copy its JID

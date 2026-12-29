@@ -14,7 +14,7 @@ type Config struct {
 	Name, GroupJID, CertamenJID, DataDir                                         string
 	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken                        string
 	AdminRepo, AdminBranch, AdminToken                                           string
-	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath, CuriositiesPath string
+	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath, CuriositiesPath, DuelsPath string
 	PublicToken, PublicHierarchyPath, PublicHistoryPath                          string
 	PollInterval                                                                 time.Duration
 	CertamenTimes                                                                []string
@@ -63,6 +63,7 @@ func Load(run bool) (Config, error) {
 		GovernancePath:      env("PRAECO_GOVERNANCE_PATH", "GOVERNANCA.json"),
 		ProvocationsPath:    env("PRAECO_PROVOCATIONS_PATH", "PROVOCATIONES.json"),
 		CuriositiesPath:     env("PRAECO_CURIOSITIES_PATH", "CURIOSITATES.json"),
+		DuelsPath:           env("PRAECO_DUELS_PATH", "DUELLA.json"),
 		PublicToken:         env("PRAECO_PUBLIC_TOKEN", ""),
 		PublicHierarchyPath: env("PRAECO_PUBLIC_HIERARCHY_PATH", "HIERARQUIA.md"),
 		PublicHistoryPath:   env("PRAECO_PUBLIC_HISTORY_PATH", "HISTORICO_NOMEACOES.md"),
@@ -106,7 +107,7 @@ func Load(run bool) (Config, error) {
 			c.CertamenTimes = append(c.CertamenTimes, value)
 		}
 	}
-	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.ProvocationsPath, c.CuriositiesPath, c.PublicHierarchyPath, c.PublicHistoryPath} {
+	for _, v := range []string{c.MonitorPath, c.MonitorBranch, c.AdminBranch, c.NoticesPath, c.CalendarPath, c.GovernancePath, c.ProvocationsPath, c.CuriositiesPath, c.DuelsPath, c.PublicHierarchyPath, c.PublicHistoryPath} {
 		if v == "" || strings.ContainsAny(v, "\r\n") || strings.HasPrefix(v, "/") {
 			return c, errors.New("invalid repository path or branch")
 		}
@@ -115,6 +116,9 @@ func Load(run bool) (Config, error) {
 				return c, errors.New("invalid repository path or branch")
 			}
 		}
+	}
+	if c.DuelsPath == c.CuriositiesPath || c.DuelsPath == c.ProvocationsPath || c.DuelsPath == c.GovernancePath || c.DuelsPath == c.NoticesPath || c.DuelsPath == "ADVERTENCIAS.json" || c.DuelsPath == "ADVERTENCIAS.md" {
+		return c, errors.New("duel bank path must be distinct")
 	}
 	if c.CuriositiesPath == c.ProvocationsPath || c.CuriositiesPath == c.GovernancePath || c.CuriositiesPath == c.NoticesPath || c.CuriositiesPath == "ADVERTENCIAS.json" || c.CuriositiesPath == "ADVERTENCIAS.md" || c.ProvocationsPath == c.GovernancePath || c.ProvocationsPath == c.NoticesPath || c.ProvocationsPath == "ADVERTENCIAS.json" || c.ProvocationsPath == "ADVERTENCIAS.md" || c.NoticesPath == c.GovernancePath || c.NoticesPath == "ADVERTENCIAS.json" || c.NoticesPath == "ADVERTENCIAS.md" || c.GovernancePath == "ADVERTENCIAS.json" || c.GovernancePath == "ADVERTENCIAS.md" || c.MonitorPath == c.CalendarPath {
 		return c, errors.New("repository paths must be distinct")

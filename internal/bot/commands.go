@@ -38,6 +38,7 @@ var groupCommands = []groupCommand{
 	{CurCommand, "[área] [dificuldade] [tempo]", "Desafio de curiosidades.", certamenCommands},
 	{AnagramCommand, "[pt|latim|solutio|ajuda]", "Desembaralhar uma palavra; responda citando o desafio.", certamenCommands},
 	{FabulaCommand, "[estilo|iungere|incipere|status|omittere|finis|ajuda]", "Criar uma história envolvendo vários membros.", certamenCommands},
+	{DuellumCommand, "[@membro disciplina|ajuda]", "Duelo intelectual individual e ranking Elo.", certamenCommands},
 	{SolutionCommand, "", "Revelar solução (solicitante, administrador ou Monarca).", certamenCommands},
 	{ResolutionCommand, "", "Atalho para !$solutio.", certamenCommands},
 	{ProvocationStatusCommand, "", "Consultar desafio ativo.", certamenCommands},

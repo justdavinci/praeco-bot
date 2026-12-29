@@ -7,6 +7,7 @@ import (
 
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
 )
 
 const ProfileCommand = "!$persona"
@@ -81,7 +82,7 @@ func (h *Handler) handleProfile(ctx context.Context, m Message, args string, act
 			return
 		}
 	}
-	stats, err := h.Provocation.Profile(ctx, target.IDs)
+	stats, areas, err := h.Provocation.ProfileDetails(ctx, target.IDs)
 	if err != nil {
 		logf("profile statistics query failed: %v", err)
 		reply("Não foi possível consultar o perfil.", "")
@@ -116,5 +117,13 @@ func (h *Handler) handleProfile(ctx context.Context, m Message, args string, act
 	if stats.Total() > 0 {
 		rate = strings.ReplaceAll(fmt.Sprintf("%.1f%%", 100*float64(stats.Correct)/float64(stats.Total())), ".", ",")
 	}
-	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação:* %d pts\nBônus de velocidade: +%d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.SpeedBonus, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total()), "")
+	var areaText strings.Builder
+	areaText.WriteString("\n\n📚 *Desempenho por área*")
+	if len(areas) == 0 {
+		areaText.WriteString("\nSem respostas por área.")
+	}
+	for _, a := range areas {
+		fmt.Fprintf(&areaText, "\n• %s: %d/%d (%s) — %d pts", provocation.CategoryLabel(a.Category), a.Correct, a.Total(), a.Accuracy(), a.Points())
+	}
+	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação:* %d pts\nBônus de velocidade: +%d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d%s\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.SpeedBonus, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total(), areaText.String()), "")
 }

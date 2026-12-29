@@ -354,7 +354,8 @@ No AI API is called; new exercises are loaded directly from the private reposito
 - `!$provocatio logica` — filter by subject.
 - `!$provocatio provectus` — filter by difficulty.
 - `!$provocatio grammatica intermedius` — combine filters in either order.
-- `!$provocatio curiosidades` — choose a general-knowledge question.
+- `!$provocatio curiosidades` or `!$cur` — choose a general-knowledge question.
+- `!$cur historia 10min` — choose a category and deadline. Use `!$cur ajuda` for available category names.
 - `!$provocatio logica intermedius 15min` — choose a 15-minute deadline.
 - `!$provocatio 20` / `!$provocatio 20m` / `!$provocatio 20 minutos` — set the deadline for a random question.
 - `!$provocatio ajuda` — list all subjects and difficulty levels.
@@ -376,6 +377,18 @@ At expiry or early solution, the bot publishes the answer, both lists of partici
 their choices, response times and points, and highlights the fastest correct responder(s).
 Correct answers are ordered by response time, with ties at the displayed tenth of a second. Members who did not answer are not counted as wrong. Other subjects
 and legacy free-text curiosities remain ungraded.
+
+The bank stays compatible with older releases. An optional companion file named
+`CURIOSITATES_CATEGORIAS.json` (derived from the bank path by replacing
+`.json` with `_CATEGORIAS.json`) maps question IDs to categories:
+`{"version":1,"categorias":{"example-id":"historia"}}`.
+Valid categories: historia, geographia, astronomia, scientia, philosophia, artes,
+religio, linguae, mathematica, generalis. Unmapped new questions default to
+generalis. The category is frozen in the challenge snapshot and stored with each
+answer, so a later recategorization does not change past scores. Prior completed
+answers without stored category remain in the general score and appear as
+unclassified history, because their original question identity was not retained.
+The profile includes per-area accuracy and points for areas with participation.
 
 The existing version-1 private bank format is unchanged: the last five lines of
 `enunciado` are `A - ...` through `E - ...`, and the first line of `resolucao`

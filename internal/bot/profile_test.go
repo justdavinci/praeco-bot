@@ -65,7 +65,7 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 	f := &quizTransport{}
-	game := &provocation.Game{DB: db, Source: profileBank{{ID: "C", Discipline: "curiositates", Difficulty: "elementaris", Prompt: "Question?\n\nA - 1\nB - 2\nC - 3\nD - 4\nE - 5", Answer: "Alternativa B.\n\nTwo."}}, Sender: f, Group: "group@g.us"}
+	game := &provocation.Game{DB: db, Source: profileBank{{ID: "C", Discipline: "curiositates", Category: "historia", Difficulty: "elementaris", Prompt: "Question?\n\nA - 1\nB - 2\nC - 3\nD - 4\nE - 5", Answer: "Alternativa B.\n\nTwo."}}, Sender: f, Group: "group@g.us"}
 	if e = game.Init(); e != nil {
 		t.Fatal(e)
 	}
@@ -74,7 +74,7 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 	send := func(id, who, text, quote string, mention ...string) {
 		h.Handle(ctx, Message{Group: h.Group, ID: id, Chat: h.Group, Text: text, QuoteID: quote, SenderIDs: []string{who}, Mentioned: mention})
 	}
-	send("start", "owner@lid", "!$provocatio curiosidades", "")
+	send("start", "owner@lid", "!$cur historia", "")
 	if len(f.ids) != 1 {
 		t.Fatal(f.messages)
 	}
@@ -92,7 +92,7 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 		t.Fatal(f.messages)
 	}
 	send("profile", "member@lid", "!$persona", "")
-	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") || !strings.Contains(api.replies[0], "Pontuação:") || !strings.Contains(api.replies[0], "Tempo médio:") || !strings.Contains(api.replies[0], "Tempos registrados: 1/1") {
+	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") || !strings.Contains(api.replies[0], "Pontuação:") || !strings.Contains(api.replies[0], "Tempo médio:") || !strings.Contains(api.replies[0], "Tempos registrados: 1/1") || !strings.Contains(api.replies[0], "História: 1/1 (100,0%)") {
 		t.Fatal(api.replies)
 	}
 	send("otherprofile", "owner@lid", "!$persona @member", "", "member@lid")

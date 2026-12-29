@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
   answered_at INTEGER NOT NULL,
   response_ms INTEGER CHECK(response_ms >= 0),
   speed_bonus INTEGER NOT NULL DEFAULT 0 CHECK(speed_bonus BETWEEN 0 AND 50),
+  category TEXT NOT NULL DEFAULT 'sem_categoria',
   PRIMARY KEY(scope,prompt_id,member_id)
 );
 CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,graded);
@@ -103,6 +104,11 @@ CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,g
 			return err
 		}
 	}
+	if !columns["category"] {
+		if _, err = tx.Exec("ALTER TABLE quiz_answers ADD COLUMN category TEXT NOT NULL DEFAULT 'sem_categoria'"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -140,9 +146,9 @@ func (g *Game) resolveMember(ctx context.Context, tx *sql.Tx, ids []string) (str
 		}
 		// When aliases become linked, retain the earliest submission.
 		_, err := tx.ExecContext(ctx, `
-INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at,response_ms,speed_bonus)
-SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND member_id=?
-ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at,response_ms=excluded.response_ms,speed_bonus=excluded.speed_bonus
+INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category)
+SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category FROM quiz_answers WHERE scope=? AND member_id=?
+ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at,response_ms=excluded.response_ms,speed_bonus=excluded.speed_bonus,category=excluded.category
 WHERE excluded.answered_at < quiz_answers.answered_at`, member, g.scope(), other)
 		if err != nil {
 			return "", err
@@ -224,8 +230,12 @@ func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []str
 	elapsed := max(time.Duration(0), receivedAt.Sub(start)).Round(100 * time.Millisecond).Milliseconds()
 	correct := letter == a.Question.QuizKey()
 	bonus := speedBonus(correct, elapsed)
-	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at,response_ms,speed_bonus) VALUES(?,?,?,?,?,?,?,?,?)",
-		g.scope(), a.PromptID, member, name, letter, correct, receivedAt.UnixMilli(), elapsed, bonus)
+	category := a.Question.Category
+	if category == "" {
+		category = Unclassified
+	}
+	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at,response_ms,speed_bonus,category) VALUES(?,?,?,?,?,?,?,?,?,?)",
+		g.scope(), a.PromptID, member, name, letter, correct, receivedAt.UnixMilli(), elapsed, bonus, category)
 	if err != nil {
 		return false, err
 	}
@@ -290,33 +300,6 @@ func FormatResponseTime(ms int64) string {
 		return fmt.Sprintf("%dmin %02d,%ds", minutes, seconds, fraction)
 	}
 	return fmt.Sprintf("%d,%ds", seconds, fraction)
-}
-
-// Profile scores only completed challenges, never answers to an open round.
-func (g *Game) Profile(ctx context.Context, ids []string) (Stats, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var s Stats
-	tx, err := g.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return s, err
-	}
-	defer tx.Rollback()
-	member, err := g.resolveMember(ctx, tx, ids)
-	if err != nil {
-		return s, err
-	}
-	err = tx.QueryRowContext(ctx, `
-SELECT COALESCE(SUM(correct),0), COALESCE(SUM(1-correct),0),COALESCE(SUM(speed_bonus),0),
-COUNT(response_ms),COUNT(CASE WHEN correct=1 THEN response_ms END),
-COALESCE(SUM(response_ms),0),COALESCE(SUM(CASE WHEN correct=1 THEN response_ms END),0),
-COALESCE(MIN(CASE WHEN correct=1 THEN response_ms END),0)
-FROM quiz_answers WHERE scope=? AND member_id=? AND graded=1`, g.scope(), member).
-		Scan(&s.Correct, &s.Wrong, &s.SpeedBonus, &s.TimedAnswers, &s.TimedCorrect, &s.TotalResponseMS, &s.CorrectResponseMS, &s.BestCorrectMS)
-	if err != nil {
-		return s, err
-	}
-	return s, tx.Commit()
 }
 
 func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {

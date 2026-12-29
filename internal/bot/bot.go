@@ -76,7 +76,7 @@ func Command(text string) (string, string) {
 	return strings.ToLower(t[:i]), strings.TrimSpace(t[i:])
 }
 func Known(c string) bool {
-	return c == ProfileCommand || c == ProvocationCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
+	return c == ProfileCommand || c == ProvocationCommand || c == CurCommand || c == SolutionCommand || c == ResolutionCommand || c == ProvocationStatusCommand || c == WarnCommand || c == RevokeCommand || c == ListCommand || c == HelpCommand || c == HierarchyCommand || c == CalendarCommand || c == AgendaCommand || c == NextCommand || c == AppointCommand || c == RemoveRoleCommand || c == ScriptureCommand || c == VerbumCommand
 }
 
 func matches(ids []string, p Participant) bool {
@@ -179,7 +179,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	switch cmd {
 	case ProfileCommand:
 		h.handleProfile(ctx, m, args, actor, ps, reply, logf)
-	case ProvocationCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
+	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
 		h.handleProvocation(ctx, cmd, args, actor, name, ps, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
@@ -196,6 +196,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			"*!$hierarchia* — Consultar hierarquia institucional.\n"+
 			"*!$scriptura* — Guia dos livros bíblicos e consulta de versículos.\n"+
 			"*!$provocatio [disciplina] [dificuldade] [tempo]* — Desafio intelectual (use ajuda para modalidades).\n"+
+			"*!$cur* [área] [dificuldade] [tempo] — Curiosidades (use !$cur ajuda).\n"+
 			"*!$solutio* (ou *!$resolutio*) — Revelar a resolução do desafio (solicitante, administrador ou Monarca).\n"+
 			"*!$persona* [@membro] — Consultar perfil e desempenho em curiosidades.\n"+
 			"*!$provocatio-status* — Consultar desafio ativo.\n\n"+

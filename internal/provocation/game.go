@@ -182,11 +182,19 @@ func (g *Game) prompt(a *active) string {
 	if q.QuizKey() != "" {
 		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará. Acertos valem 100 pontos + até 50 de bônus de velocidade no primeiro minuto."
 	}
-	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, q.DisciplineLabel(), q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions)
+	discipline := q.DisciplineLabel()
+	if q.Discipline == "curiositates" && q.Category != "" {
+		discipline += "\n*Área:* " + CategoryLabel(q.Category)
+	}
+	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, discipline, q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions)
 }
 func (g *Game) solution(ctx context.Context, a *active) (string, error) {
 	q := a.Question
-	s := fmt.Sprintf("📜 *SOLUTIO — %s*\n\n%s", q.ID, q.Answer)
+	s := fmt.Sprintf("📜 *SOLUTIO — %s*", q.ID)
+	if q.Category != "" {
+		s += "\n*Área:* " + CategoryLabel(q.Category)
+	}
+	s += "\n\n" + q.Answer
 	if q.Source != "" {
 		s += "\n\n*Fonte do exercício:* " + q.Source
 	}
@@ -330,6 +338,9 @@ func (g *Game) Start(ctx context.Context, args string, ids []string, name string
 	}
 	if !ok {
 		return "Não há questões cadastradas para essa combinação. Use !$provocatio ajuda."
+	}
+	if q.Discipline == "curiositates" {
+		q.Category = q.CuriosityCategory()
 	}
 	name = ledger.Clean(name, 80)
 	if name == "" {

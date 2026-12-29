@@ -1,9 +1,14 @@
 package bot
 
-import "context"
+import (
+	"context"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
+	"strings"
+)
 
 const (
 	ProvocationCommand       = "!$provocatio"
+	CurCommand               = "!$cur"
 	SolutionCommand          = "!$solutio"
 	ResolutionCommand        = "!$resolutio"
 	ProvocationStatusCommand = "!$provocatio-status"
@@ -16,6 +21,20 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 	}
 	var msg string
 	switch cmd {
+	case CurCommand:
+		if strings.EqualFold(args, "ajuda") || strings.EqualFold(args, "help") {
+			msg = provocation.CurHelp()
+			break
+		}
+		if _, err := provocation.ParseFilter("curiosidades " + args); err != nil {
+			if err == provocation.ErrDuration {
+				msg = "⏳ Informe prazo de 1 a 20 minutos."
+			} else {
+				msg = provocation.CurHelp()
+			}
+			break
+		}
+		msg = h.Provocation.Start(ctx, "curiosidades "+args, actor.IDs, name)
 	case ProvocationCommand:
 		msg = h.Provocation.Start(ctx, args, actor.IDs, name)
 	case ProvocationStatusCommand:

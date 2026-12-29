@@ -43,7 +43,7 @@ var groupCommands = []groupCommand{
 	{HonorsCommand, "", "Consultar distinções honoríficas.", certamenCommands},
 	{VictorCommand, "[período] [área]", "Campeão ilustrado.", certamenCommands},
 	{PodiumCommand, "[período] [área]", "Pódio ilustrado.", certamenCommands},
-	{PortraitCommand, "[permittere|revocare]", "Consultar, autorizar ou revogar sua foto.", certamenCommands},
+	{PortraitCommand, "[delere|permittere]", "Definir sua foto enviando uma imagem com a legenda !$imago; também no privado do bot.", certamenCommands},
 	{WarnCommand, "@membro motivo", "Emitir advertência (use uma menção real).", adminCommands},
 	{RevokeCommand, "M-ID [motivo]", "Revogar uma advertência por ID.", adminCommands},
 	{AppointCommand, "", "", monarchCommands},

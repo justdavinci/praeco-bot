@@ -8,6 +8,7 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/governance"
 	"github.com/justdavinci/praeco-bot/internal/ledger"
 	"github.com/justdavinci/praeco-bot/internal/provocation"
+	"github.com/justdavinci/praeco-bot/internal/updates"
 )
 
 const ProfileCommand = "!$persona"
@@ -134,5 +135,22 @@ func (h *Handler) handleProfile(ctx context.Context, m Message, args string, act
 	for _, honor := range honors {
 		fmt.Fprintf(&honorsText, "\n• %s", honor)
 	}
-	reply(fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação líquida:* %d pts\nPontos por acertos: +%d pts\nBônus de velocidade: +%d pts\nPontos perdidos por erros: %d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d%s%s\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.BasePoints(), stats.SpeedBonus, -stats.PenaltyPoints, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total(), areaText.String(), honorsText.String()), "")
+	text := fmt.Sprintf("🏛️ *PERSONA — %s*\n\n*Cargo institucional:* %s\n*Administrador do WhatsApp:* %s\n\n📚 *Curiositates — desempenho*\nRespostas: %d\nAcertos: %d\nErros: %d\nAproveitamento: %s\n\n🏅 *Pontuação líquida:* %d pts\nPontos por acertos: +%d pts\nBônus de velocidade: +%d pts\nPontos perdidos por erros: %d pts\n\n⏱️ *Tempos de resposta*\nTempo médio: %s\nMédia dos acertos: %s\nAcerto mais rápido: %s\nTempos registrados: %d/%d%s%s\n\n_Apenas desafios encerrados são contabilizados._", name, role, admin, stats.Total(), stats.Correct, stats.Wrong, rate, stats.Points(), stats.BasePoints(), stats.SpeedBonus, -stats.PenaltyPoints, stats.AverageResponse(), stats.AverageCorrect(), stats.BestCorrect(), stats.TimedAnswers, stats.Total(), areaText.String(), honorsText.String())
+	if sender, ok := h.API.(imageAPI); ok {
+		state, e := h.Provocation.GetPortrait(ctx, target.IDs)
+		if e == nil && len(state.JPEG) > 0 {
+			parts := updates.Split(text, 900)
+			if len(parts) > 0 {
+				if e = sender.ReplyImage(ctx, state.JPEG, parts[0]); e != nil {
+					logf("profile image delivery failed")
+					return
+				}
+				for _, part := range parts[1:] {
+					reply(part, "")
+				}
+				return
+			}
+		}
+	}
+	reply(text, "")
 }

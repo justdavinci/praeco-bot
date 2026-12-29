@@ -329,7 +329,7 @@ func (w *WhatsApp) Participants(ctx context.Context) ([]Participant, error) {
 	return ps, nil
 }
 
-// Start listens only to new, original text messages in the configured groups.
+// Start listens to new, original text commands and explicit portrait uploads.
 // An event queue avoids running repository writes on WhatsApp's event handler.
 func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandler, certamen ...*Handler) uint32 {
 	handlers := map[string]*Handler{h.Group: h}
@@ -416,12 +416,17 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 					}
 				}
 			}
+			caption, portrait := portraitMediaFromEvent(e)
+			if portrait != nil {
+				text = caption
+				quoteID, mentions = "", nil
+			}
 			cmd, _ := Command(text)
 			answer := e.Info.IsGroup && quoteID != "" && provocation.Letter(text) != ""
 			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName}
+			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName, PortraitUpload: portrait}
 			if m.Private {
 				m.Group = w.Group.ToNonAD().String()
 			}

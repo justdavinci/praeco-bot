@@ -494,19 +494,29 @@ eligible for a newly awarded speed bonus. No timing value is invented.
   caption points to the text ranking. A nonpositive score cannot earn a podium.
 - Examples: `!$victor mensal`, `!$podium semanal historia`,
   `!$podium menstruus-praeteritus`. The default is all-time, all areas.
-- `!$imago` shows the member's own photo consent; `!$imago permittere`
-  authorizes reuse of their own visible WhatsApp profile picture in illustrated
-  rankings in both configured groups, and `!$imago revocare` revokes permission
-  for future cards. Already sent images cannot be recalled. No other member or
-  administrator can opt someone in.
+- Send a regular image (JPEG, PNG or WebP, up to 8 MiB and 4096×4096 pixels)
+  with the caption `!$imago` to set your own profile portrait. In either configured
+  group, or in the bot's private chat if you are a verified main-group member.
+  A new upload replaces the old one. Quoted and view-once pictures are not
+  downloaded. The custom photo is used in `!$persona`, `!$victor` and `!$podium`
+  and takes precedence over a WhatsApp profile photo.
+- `!$imago` without an image shows the current source and instructions.
+  `!$imago permittere` authorizes reuse of the member's own visible WhatsApp
+  profile photo in the illustrated rankings if no custom image is set.
+  `!$imago delere` (or `!$imago revocare`) removes the custom image and disables
+  the WhatsApp photo fallback. Already sent images cannot be recalled.
+  Only the verified member can set, replace or remove their own portrait.
 
 Cards are rendered locally in Go using an original burgundy, parchment and gold
 medieval-inspired layout. Docker installs DejaVu Serif; standalone binaries
 have bundled Go-font fallbacks. The image includes a member's rank, net score,
 accuracy and honorary distinctions (lifetime titles, even for period rankings);
-the message caption lists all titles. Photos are requested only at display time
-for verified, opted-in members and only if WhatsApp allows the request. The
-original profile-photo URL, downloaded photo and finished card are not written
-to GitHub or disk. Revoked, unavailable or private photos use a stylized book
-seal. Portrait downloads are size/time limited, and the media message uses the
-same guarded, globally paced outgoing queue as text. No new token is required.
+the message caption lists all titles. Custom portraits are cropped centrally,
+re-encoded as 512×512 JPEGs without original metadata and stored in the existing
+local SQLite state database (Docker's persistent data volume), never in GitHub.
+Protect database backups accordingly. WhatsApp profile-photo URLs and
+downloaded originals are not persisted; generated cards are not stored.
+If neither a custom image nor an accessible authorized WhatsApp photo exists,
+cards use a stylized book seal. Portrait downloads are size/time limited,
+and media messages use the same guarded, globally paced outgoing queue as text.
+No new token is required.

@@ -216,7 +216,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	} else {
 		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
 	}
-	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Store: notices, Location: c.Location, Logf: log.Printf}
+	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Store: notices, Location: c.Location, Logf: log.Printf}
 	handlerID := wa.Start(ctx, h, private, certHandler)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {

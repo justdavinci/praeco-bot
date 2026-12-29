@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/justdavinci/praeco-bot/internal/ledger"
+	"github.com/justdavinci/praeco-bot/internal/provocation"
 	"github.com/justdavinci/praeco-bot/internal/schedule"
 	"github.com/justdavinci/praeco-bot/internal/updates"
 )
@@ -24,7 +25,7 @@ const (
 
 func PrivateKnown(c string) bool {
 	switch c {
-	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand:
+	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, PortraitCommand:
 		return true
 	}
 	return false
@@ -35,12 +36,13 @@ type PrivateAPI interface {
 	PrivateReply(context.Context, string, string) error
 }
 type PrivateHandler struct {
-	API       PrivateAPI
-	Scheduler *schedule.Scheduler
-	Store     *schedule.Store
-	Location  *time.Location
-	Logf      func(string, ...any)
-	Now       func() time.Time
+	API         PrivateAPI
+	Scheduler   *schedule.Scheduler
+	Provocation *provocation.Game
+	Store       *schedule.Store
+	Location    *time.Location
+	Logf        func(string, ...any)
+	Now         func() time.Time
 }
 
 func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
@@ -64,7 +66,7 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 	if !ok || !matches([]string{m.Chat}, actor) {
 		return
 	}
-	if cmd != IdentityCommand && !actor.Admin {
+	if cmd != IdentityCommand && cmd != PortraitCommand && !actor.Admin {
 		return
 	}
 	if a, ok := h.API.(interface {
@@ -76,6 +78,10 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 		BeginTyping(context.Context, string) func()
 	}); ok {
 		defer a.BeginTyping(ctx, m.Chat)()
+	}
+	if cmd == PortraitCommand {
+		handlePortrait(ctx, h.Provocation, h.API, m, args, actor, reply)
+		return
 	}
 	// Identity retrieval reveals only the querying member's own aliases.
 	if cmd == IdentityCommand {

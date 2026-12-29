@@ -1,10 +1,12 @@
 package bot
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"log"
 	"strings"
 	"time"
@@ -26,40 +28,6 @@ type portraitAPI interface {
 }
 type imageAPI interface {
 	ReplyImage(context.Context, []byte, string) error
-}
-
-func (h *Handler) handlePortraitConsent(ctx context.Context, args string, actor Participant, reply func(string, string)) {
-	if h.Provocation == nil {
-		reply("Consentimento indisponível.", "")
-		return
-	}
-	switch strings.ToLower(strings.TrimSpace(args)) {
-	case "permittere", "autorizar":
-		if err := h.Provocation.SetPortraitConsent(ctx, actor.IDs, true); err != nil {
-			reply("Não foi possível registrar sua autorização.", "")
-			return
-		}
-		reply("🖼️ *IMAGO — autorização registrada*\nSua foto, quando acessível ao bot, poderá aparecer nos cartões de campeão e pódio do Certamen e do grupo principal. Para revogar, use !$imago revocare.", "")
-	case "revocare", "revogar":
-		if err := h.Provocation.SetPortraitConsent(ctx, actor.IDs, false); err != nil {
-			reply("Não foi possível revogar a autorização.", "")
-			return
-		}
-		reply("🛡️ *IMAGO — autorização revogada*\nNovos cartões usarão o selo em vez da sua foto. Imagens já enviadas não podem ser recolhidas pelo bot.", "")
-	case "":
-		allowed, err := h.Provocation.PortraitAllowed(ctx, actor.IDs)
-		if err != nil {
-			reply("Não foi possível consultar sua autorização.", "")
-			return
-		}
-		state := "não autorizada"
-		if allowed {
-			state = "autorizada"
-		}
-		reply("🖼️ *IMAGO*\nFoto nos cartões: "+state+".\n\n!$imago permittere — autorizar exibição da própria foto nos dois grupos.\n!$imago revocare — revogar.\nA visibilidade no WhatsApp continua sendo respeitada.", "")
-	default:
-		reply("Uso: !$imago permittere ou !$imago revocare. Somente você pode autorizar a sua foto.", "")
-	}
 }
 
 // A player with no positive score is ranked normally but has not earned a
@@ -159,10 +127,12 @@ func (h *Handler) handleIllustrated(ctx context.Context, cmd, args string, actor
 		}
 		honors := provocation.Honors(total, areas)
 		m := heraldry.Member{Name: row.Name, Accuracy: row.Accuracy(), Position: row.Position, Points: row.Points(), Correct: row.Correct, Answers: row.Total(), Honors: honors}
-		if hasImage && photos != nil {
+		if hasImage {
 			if target, ok := match(row.IDs, roster); ok {
-				allowed, e := h.Provocation.PortraitAllowed(ctx, target.IDs)
-				if e == nil && allowed {
+				state, e := h.Provocation.GetPortrait(ctx, target.IDs)
+				if e == nil && len(state.JPEG) > 0 {
+					m.Portrait, _ = jpeg.Decode(bytes.NewReader(state.JPEG))
+				} else if e == nil && state.WhatsAppAllowed && photos != nil {
 					m.Portrait, e = photos.Portrait(ctx, target)
 					if errors.Is(e, safety.ErrSuspended) {
 						return
@@ -183,7 +153,7 @@ func (h *Handler) handleIllustrated(ctx context.Context, cmd, args string, actor
 	if extra > 0 {
 		fmt.Fprintf(&caption, "\n+ %d participante(s) empatado(s); consulte !$classificatio para a lista.\n", extra)
 	}
-	caption.WriteString("\n_Distinções acumuladas. Retratos somente com autorização e visibilidade no WhatsApp._")
+	caption.WriteString("\n_Distinções acumuladas._")
 	parts := updates.Split(strings.TrimSpace(caption.String()), 900)
 	if len(parts) == 0 {
 		return
@@ -194,7 +164,7 @@ func (h *Handler) handleIllustrated(ctx context.Context, cmd, args string, actor
 		}
 		return
 	}
-	// Do not persist member portraits or generated cards. Only send the final
+	// Do not persist generated cards. Only send the final
 	// composition through the same guarded queue as ordinary messages.
 	jpg, e := heraldry.Render(card)
 	if e != nil {

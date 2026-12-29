@@ -37,6 +37,7 @@ type Message struct {
 	SenderIDs       []string
 	Mentioned       []string
 	PushName        string
+	PortraitUpload  *portraitUpload
 }
 type Participant struct {
 	IDs           []string
@@ -186,7 +187,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	case VictorCommand, PodiumCommand:
 		h.handleIllustrated(ctx, cmd, args, actor, ps, reply)
 	case PortraitCommand:
-		h.handlePortraitConsent(ctx, args, actor, reply)
+		handlePortrait(ctx, h.Provocation, h.API, m, args, actor, func(s string) { reply(s, "") })
 	case HonorsCommand:
 		if args != "" {
 			reply("Uso: "+HonorsCommand, "")

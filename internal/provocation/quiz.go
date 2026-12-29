@@ -69,6 +69,10 @@ CREATE TABLE IF NOT EXISTS quiz_portrait_consent (
  scope TEXT NOT NULL, member_id TEXT NOT NULL, allowed INTEGER NOT NULL CHECK(allowed IN (0,1)),
  changed_at INTEGER NOT NULL, PRIMARY KEY(scope,member_id)
 );
+CREATE TABLE IF NOT EXISTS quiz_custom_portraits (
+ scope TEXT NOT NULL, member_id TEXT NOT NULL, jpeg BLOB CHECK(jpeg IS NULL OR length(jpeg) BETWEEN 1 AND 524288),
+ changed_at INTEGER NOT NULL, PRIMARY KEY(scope,member_id)
+);
 `)
 	if err != nil {
 		return err
@@ -176,6 +180,18 @@ WHERE excluded.changed_at>quiz_portrait_consent.changed_at OR (excluded.changed_
 			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, "DELETE FROM quiz_portrait_consent WHERE scope=? AND member_id=?", g.scope(), other); err != nil {
+			return "", err
+		}
+		// Uploaded portraits have their own timeline. A removal wins equal
+		// timestamps, so merging aliases cannot silently resurrect a deleted image.
+		if _, err = tx.ExecContext(ctx, `
+INSERT INTO quiz_custom_portraits(scope,member_id,jpeg,changed_at)
+SELECT scope,?,jpeg,changed_at FROM quiz_custom_portraits WHERE scope=? AND member_id=?
+ON CONFLICT(scope,member_id) DO UPDATE SET jpeg=excluded.jpeg,changed_at=excluded.changed_at
+WHERE excluded.changed_at>quiz_custom_portraits.changed_at OR (excluded.changed_at=quiz_custom_portraits.changed_at AND excluded.jpeg IS NULL)`, member, g.scope(), other); err != nil {
+			return "", err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM quiz_custom_portraits WHERE scope=? AND member_id=?", g.scope(), other); err != nil {
 			return "", err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE quiz_aliases SET member_id=? WHERE scope=? AND member_id=?", member, g.scope(), other); err != nil {

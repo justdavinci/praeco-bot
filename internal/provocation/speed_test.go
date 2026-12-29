@@ -50,7 +50,7 @@ func TestSpeedUsesArrivalAndRanksCorrectAnswers(t *testing.T) {
 	}
 	g.Solve(ctx, []string{"owner"}, false)
 	result := f.sent[1]
-	for _, part := range []string{"Acerto mais rápido:* Alice — 8,4s", "Alice — C — 8,4s — 150 pts — 🥇 1º (+50 bônus)", "Bob — C — 8,4s — 125 pts — 🥈 2º (+25 bônus)", "Zoe — C — 24,0s — 110 pts — 🥉 3º (+10 bônus)", "Fourth — C — 35,0s — 100 pts", "Wrong — B — 1,0s — 0 pts"} {
+	for _, part := range []string{"Acerto mais rápido:* Alice — 8,4s", "Alice — C — 8,4s — 150 pts — 🥇 1º (+50 bônus)", "Bob — C — 8,4s — 125 pts — 🥈 2º (+25 bônus)", "Zoe — C — 24,0s — 110 pts — 🥉 3º (+10 bônus)", "Fourth — C — 35,0s — 100 pts", "Wrong — B — 1,0s — -40 pts"} {
 		if !strings.Contains(result, part) {
 			t.Fatalf("missing %q: %s", part, result)
 		}
@@ -62,7 +62,7 @@ func TestSpeedUsesArrivalAndRanksCorrectAnswers(t *testing.T) {
 	if e != nil || s.Correct != 1 || s.SpeedBonus != 50 || s.Points() != 150 || s.AverageResponse() != "8,4s" || s.BestCorrect() != "8,4s" {
 		t.Fatal(s, e)
 	}
-	if s, e = g.Profile(ctx, []string{"wrong"}); e != nil || s.Points() != 0 || s.AverageResponse() != "1,0s" || s.BestCorrect() != "Sem tempo registrado" {
+	if s, e = g.Profile(ctx, []string{"wrong"}); e != nil || s.Points() != -40 || s.PenaltyPoints != 40 || s.AverageResponse() != "1,0s" || s.BestCorrect() != "Sem tempo registrado" {
 		t.Fatal(s, e)
 	}
 	if s, e = g.Profile(ctx, []string{"fourth"}); e != nil || s.Points() != 100 || s.SpeedBonus != 0 {
@@ -118,7 +118,7 @@ func TestSpeedMigrationPreservesLegacyAnswers(t *testing.T) {
 	}
 	g.Solve(ctx, []string{"owner"}, false)
 	got, e = g.Profile(ctx, []string{"alias"})
-	if e != nil || got.Correct != 1 || got.Wrong != 1 || got.TimedAnswers != 1 || got.Points() != 100 || got.BestCorrect() != "Sem tempo registrado" {
+	if e != nil || got.Correct != 1 || got.Wrong != 1 || got.TimedAnswers != 1 || got.Points() != 60 || got.PenaltyPoints != 40 || got.BestCorrect() != "Sem tempo registrado" {
 		t.Fatal(got, e)
 	}
 }

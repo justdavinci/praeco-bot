@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS quiz_answers (
   response_ms INTEGER CHECK(response_ms >= 0),
   speed_bonus INTEGER NOT NULL DEFAULT 0 CHECK(speed_bonus BETWEEN 0 AND 50),
   category TEXT NOT NULL DEFAULT 'sem_categoria',
+  penalty INTEGER NOT NULL DEFAULT 0 CHECK(penalty>=0 AND (correct=0 OR penalty=0)),
   PRIMARY KEY(scope,prompt_id,member_id)
 );
 CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,graded);
@@ -109,6 +110,12 @@ CREATE INDEX IF NOT EXISTS quiz_answers_member ON quiz_answers(scope,member_id,g
 			return err
 		}
 	}
+	// Previously recorded wrong answers were worth zero and must stay that way.
+	if !columns["penalty"] {
+		if _, err = tx.Exec("ALTER TABLE quiz_answers ADD COLUMN penalty INTEGER NOT NULL DEFAULT 0 CHECK(penalty>=0 AND (correct=0 OR penalty=0))"); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -146,9 +153,9 @@ func (g *Game) resolveMember(ctx context.Context, tx *sql.Tx, ids []string) (str
 		}
 		// When aliases become linked, retain the earliest submission.
 		_, err := tx.ExecContext(ctx, `
-INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category)
-SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category FROM quiz_answers WHERE scope=? AND member_id=?
-ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at,response_ms=excluded.response_ms,speed_bonus=excluded.speed_bonus,category=excluded.category
+INSERT INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category,penalty)
+SELECT scope,prompt_id,?,name,letter,correct,graded,answered_at,response_ms,speed_bonus,category,penalty FROM quiz_answers WHERE scope=? AND member_id=?
+ON CONFLICT(scope,prompt_id,member_id) DO UPDATE SET name=excluded.name,letter=excluded.letter,correct=excluded.correct,graded=excluded.graded,answered_at=excluded.answered_at,response_ms=excluded.response_ms,speed_bonus=excluded.speed_bonus,category=excluded.category,penalty=excluded.penalty
 WHERE excluded.answered_at < quiz_answers.answered_at`, member, g.scope(), other)
 		if err != nil {
 			return "", err
@@ -231,12 +238,16 @@ func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []str
 	correct := letter == a.Question.QuizKey()
 	// Podium bonuses are awarded only when the challenge closes.
 	bonus := 0
+	penalty := 0
+	if !correct {
+		penalty = a.WrongPenalty
+	}
 	category := a.Question.Category
 	if category == "" {
 		category = Unclassified
 	}
-	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at,response_ms,speed_bonus,category) VALUES(?,?,?,?,?,?,?,?,?,?)",
-		g.scope(), a.PromptID, member, name, letter, correct, receivedAt.UnixMilli(), elapsed, bonus, category)
+	r, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO quiz_answers(scope,prompt_id,member_id,name,letter,correct,answered_at,response_ms,speed_bonus,category,penalty) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+		g.scope(), a.PromptID, member, name, letter, correct, receivedAt.UnixMilli(), elapsed, bonus, category, penalty)
 	if err != nil {
 		return false, err
 	}
@@ -247,7 +258,10 @@ func (g *Game) RecordAnswerAt(ctx context.Context, quote, text string, ids []str
 	return n == 1, tx.Commit()
 }
 
-const correctPoints = 100
+const (
+	correctPoints      = 100
+	wrongAnswerPenalty = 40
+)
 
 var podiumBonuses = [...]int{50, 25, 10}
 
@@ -309,6 +323,7 @@ type Stats struct {
 	Correct           int
 	Wrong             int
 	SpeedBonus        int
+	PenaltyPoints     int
 	TimedAnswers      int
 	TimedCorrect      int
 	TotalResponseMS   int64
@@ -316,8 +331,9 @@ type Stats struct {
 	BestCorrectMS     int64
 }
 
-func (s Stats) Total() int  { return s.Correct + s.Wrong }
-func (s Stats) Points() int { return correctPoints*s.Correct + s.SpeedBonus }
+func (s Stats) Total() int      { return s.Correct + s.Wrong }
+func (s Stats) BasePoints() int { return correctPoints * s.Correct }
+func (s Stats) Points() int     { return s.BasePoints() + s.SpeedBonus - s.PenaltyPoints }
 
 func (s Stats) AverageResponse() string {
 	if s.TimedAnswers == 0 {
@@ -353,7 +369,7 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 	if a.Question.QuizKey() == "" {
 		return "", nil
 	}
-	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct,response_ms,speed_bonus FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY response_ms IS NULL,response_ms,answered_at,rowid", g.scope(), a.PromptID)
+	rows, err := g.DB.QueryContext(ctx, "SELECT name,letter,correct,response_ms,speed_bonus,penalty FROM quiz_answers WHERE scope=? AND prompt_id=? ORDER BY response_ms IS NULL,response_ms,answered_at,rowid", g.scope(), a.PromptID)
 	if err != nil {
 		return "", err
 	}
@@ -364,8 +380,8 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 		var name, letter string
 		var correct bool
 		var elapsed sql.NullInt64
-		var bonus int
-		if err = rows.Scan(&name, &letter, &correct, &elapsed, &bonus); err != nil {
+		var bonus, penalty int
+		if err = rows.Scan(&name, &letter, &correct, &elapsed, &bonus, &penalty); err != nil {
 			return "", err
 		}
 		latency := "sem tempo registrado"
@@ -383,7 +399,7 @@ func (g *Game) quizResults(ctx context.Context, a *active) (string, error) {
 				winner, winnerTime = name, latency
 			}
 		} else {
-			wrong = append(wrong, line+" — 0 pts")
+			wrong = append(wrong, fmt.Sprintf("%s — %d pts", line, -penalty))
 		}
 	}
 	if err = rows.Err(); err != nil {

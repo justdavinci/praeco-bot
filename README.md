@@ -446,7 +446,7 @@ answers without stored category remain in the general score and appear as
 unclassified history, because their original question identity was not retained.
 The profile includes per-area accuracy and points for areas with participation.
 Leaderboards rank current, verified group members with completed answers by accumulated
-points (base correct-answer points plus speed bonus). Equal points share the same
+net points (base correct-answer points plus speed bonus minus penalties). Equal points share the same
 position. The first ten are displayed, along with the requester's position when ranked.
 Former members and open challenges are excluded. General rankings preserve all historical
 points; area rankings include only answers recorded in that category.
@@ -462,7 +462,13 @@ members can query profiles within their current configured group (main or Certam
 Scoring is separate from accuracy. Each correct answer earns 100 base points.
 Only the three fastest correct answers in each round receive the podium bonus:
 first +50, second +25, third +10; all other correct answers receive 100 points.
-Wrong answers earn zero points; unanswered questions do not affect the profile.
+New multiple-choice rounds deduct 40 points for each wrong answer. Unanswered
+questions do not affect the profile. The total can become negative; scores are
+never clamped to zero. The rule is frozen when a round opens, so old completed
+rounds and rounds already open before the upgrade retain their original
+zero-point rule for wrong answers. Penalties are counted only after a round
+is finalized, just like positive points. Honorary distinctions continue to
+depend on cumulative correct answers, independent of net points.
 If fewer than three participants answer correctly, only the available places are
 awarded. Bonuses are determined on closure (manual solution or expiry), not
 when an answer arrives. Among equal times rounded to a tenth of a second,
@@ -471,8 +477,7 @@ Elapsed time is measured from confirmed question delivery to receipt of the
 reply event by the bot (before queueing, group membership lookup or database
 work); timing is approximate and includes network latency. Only valid responses
 processed before the challenge closes count.
-Profiles show total points, accumulated speed bonus, average response time,
+Profiles show net points, base points earned from correct answers, accumulated speed bonus, points lost due to errors, average response time,
 average correct response time and fastest correct answer.
-Already graded rounds retain their original points; the new podium rule applies
-to pending and future rounds. Historical answers with no recorded time are not
+Already graded rounds retain their original points. Historical answers with no recorded time are not
 eligible for a newly awarded speed bonus. No timing value is invented.

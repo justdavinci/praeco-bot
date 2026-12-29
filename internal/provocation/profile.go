@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-const statsColumns = `COALESCE(SUM(correct),0), COALESCE(SUM(1-correct),0),COALESCE(SUM(speed_bonus),0),
+const statsColumns = `COALESCE(SUM(correct),0), COALESCE(SUM(1-correct),0),COALESCE(SUM(speed_bonus),0),COALESCE(SUM(penalty),0),
 COUNT(response_ms),COUNT(CASE WHEN correct=1 THEN response_ms END),
 COALESCE(SUM(response_ms),0),COALESCE(SUM(CASE WHEN correct=1 THEN response_ms END),0),
 COALESCE(MIN(CASE WHEN correct=1 THEN response_ms END),0)`
 
 func (s *Stats) scanArgs() []any {
-	return []any{&s.Correct, &s.Wrong, &s.SpeedBonus, &s.TimedAnswers, &s.TimedCorrect, &s.TotalResponseMS, &s.CorrectResponseMS, &s.BestCorrectMS}
+	return []any{&s.Correct, &s.Wrong, &s.SpeedBonus, &s.PenaltyPoints, &s.TimedAnswers, &s.TimedCorrect, &s.TotalResponseMS, &s.CorrectResponseMS, &s.BestCorrectMS}
 }
 func (s Stats) Accuracy() string {
 	if s.Total() == 0 {

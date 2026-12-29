@@ -39,7 +39,7 @@ type active struct {
 	Owners                     []string
 	Name, PromptID, SolutionID string
 	Created, Expires           int64
-	Minutes                    int
+	Minutes, WrongPenalty      int
 	Started, Reveal            bool
 }
 
@@ -57,7 +57,7 @@ func (g *Game) scope() string {
 }
 func (g *Game) Init() error {
 	_, e := g.DB.Exec(`
- CREATE TABLE IF NOT EXISTS provocation_active(scope TEXT PRIMARY KEY, question TEXT NOT NULL, owners TEXT NOT NULL, name TEXT NOT NULL, prompt_id TEXT NOT NULL, solution_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, reveal INTEGER NOT NULL DEFAULT 0, duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20));
+ CREATE TABLE IF NOT EXISTS provocation_active(scope TEXT PRIMARY KEY, question TEXT NOT NULL, owners TEXT NOT NULL, name TEXT NOT NULL, prompt_id TEXT NOT NULL, solution_id TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, started INTEGER NOT NULL DEFAULT 0, reveal INTEGER NOT NULL DEFAULT 0, duration_minutes INTEGER NOT NULL DEFAULT 5 CHECK(duration_minutes BETWEEN 1 AND 20), wrong_penalty INTEGER NOT NULL DEFAULT 0 CHECK(wrong_penalty>=0));
  CREATE TABLE IF NOT EXISTS provocation_history(scope TEXT NOT NULL,question_id TEXT NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(scope,question_id));
  `)
 	if e != nil {
@@ -69,7 +69,7 @@ func (g *Game) Init() error {
 	if e != nil {
 		return e
 	}
-	found := false
+	found, foundPenalty := false, false
 	for rows.Next() {
 		var cid, notnull, pk int
 		var name, typ string
@@ -80,6 +80,9 @@ func (g *Game) Init() error {
 		}
 		if name == "duration_minutes" {
 			found = true
+		}
+		if name == "wrong_penalty" {
+			foundPenalty = true
 		}
 	}
 	e = rows.Err()
@@ -93,6 +96,12 @@ func (g *Game) Init() error {
 	if e != nil {
 		return e
 	}
+	// Default to zero for already-open rounds; their advertised rules are unchanged.
+	if !foundPenalty {
+		if _, e = g.DB.Exec("ALTER TABLE provocation_active ADD COLUMN wrong_penalty INTEGER NOT NULL DEFAULT 0 CHECK(wrong_penalty>=0)"); e != nil {
+			return e
+		}
+	}
 	if e = g.initQuiz(); e != nil {
 		return e
 	}
@@ -101,7 +110,7 @@ func (g *Game) Init() error {
 func (g *Game) get(ctx context.Context) (*active, error) {
 	var a active
 	var q, owners string
-	e := g.DB.QueryRowContext(ctx, "SELECT question,owners,name,prompt_id,solution_id,created,expires,started,reveal,duration_minutes FROM provocation_active WHERE scope=?", g.scope()).Scan(&q, &owners, &a.Name, &a.PromptID, &a.SolutionID, &a.Created, &a.Expires, &a.Started, &a.Reveal, &a.Minutes)
+	e := g.DB.QueryRowContext(ctx, "SELECT question,owners,name,prompt_id,solution_id,created,expires,started,reveal,duration_minutes,wrong_penalty FROM provocation_active WHERE scope=?", g.scope()).Scan(&q, &owners, &a.Name, &a.PromptID, &a.SolutionID, &a.Created, &a.Expires, &a.Started, &a.Reveal, &a.Minutes, &a.WrongPenalty)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -192,6 +201,9 @@ func (g *Game) prompt(a *active) string {
 	instructions := "Discuta no grupo."
 	if q.QuizKey() != "" {
 		instructions = "Responda citando esta mensagem com apenas a letra A, B, C, D ou E. Somente a primeira resposta válida contará. Acertos valem 100 pontos; os três acertos mais rápidos ganham bônus de +50, +25 e +10 pontos."
+		if a.WrongPenalty > 0 {
+			instructions += fmt.Sprintf(" Erros descontam %d pontos. Não responder vale 0.", a.WrongPenalty)
+		}
 	}
 	discipline := q.DisciplineLabel()
 	if q.Discipline == "curiositates" && q.Category != "" {
@@ -379,7 +391,10 @@ func (g *Game) startLocked(ctx context.Context, args string, ids []string, name 
 	owners, _ := json.Marshal(hashes(ids))
 	now := g.now()
 	a = &active{Question: q, Owners: hashes(ids), Name: name, PromptID: g.Sender.NewID(), SolutionID: g.Sender.NewID(), Created: now.UnixMilli(), Expires: now.Add(pendingTTL).UnixMilli(), Minutes: f.Minutes}
-	_, e = g.DB.ExecContext(ctx, "INSERT INTO provocation_active(scope,question,owners,name,prompt_id,solution_id,created,expires,duration_minutes) VALUES(?,?,?,?,?,?,?,?,?)", g.scope(), string(qJSON), string(owners), a.Name, a.PromptID, a.SolutionID, a.Created, a.Expires, a.Minutes)
+	if q.QuizKey() != "" {
+		a.WrongPenalty = wrongAnswerPenalty
+	}
+	_, e = g.DB.ExecContext(ctx, "INSERT INTO provocation_active(scope,question,owners,name,prompt_id,solution_id,created,expires,duration_minutes,wrong_penalty) VALUES(?,?,?,?,?,?,?,?,?,?)", g.scope(), string(qJSON), string(owners), a.Name, a.PromptID, a.SolutionID, a.Created, a.Expires, a.Minutes, a.WrongPenalty)
 	if e != nil {
 		g.log(e)
 		return "Não foi possível registrar o desafio."

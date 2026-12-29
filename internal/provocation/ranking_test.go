@@ -46,7 +46,7 @@ func TestRankingByPointsAndArea(t *testing.T) {
 	}
 	g.Solve(ctx, []string{"owner"}, false)
 	rows, e := g.Ranking(ctx, members, "historia")
-	if e != nil || len(rows) != 3 || rows[0].Name != "Alice" || rows[0].Points() != 150 || rows[0].Position != 1 || !rows[0].Self || rows[1].Name != "Bob" || rows[1].Points() != 125 || rows[1].Position != 2 || rows[2].Position != 3 || rows[2].Points() != 0 {
+	if e != nil || len(rows) != 3 || rows[0].Name != "Alice" || rows[0].Points() != 150 || rows[0].Position != 1 || !rows[0].Self || rows[1].Name != "Bob" || rows[1].Points() != 125 || rows[1].Position != 2 || rows[2].Position != 3 || rows[2].Points() != -40 {
 		t.Fatal(rows, e)
 	}
 	quote = start("astronomia")
@@ -55,7 +55,7 @@ func TestRankingByPointsAndArea(t *testing.T) {
 	answer(quote, "C", "c", "Carol", 30*time.Second)
 	g.Solve(ctx, []string{"owner"}, false)
 	rows, e = g.Ranking(ctx, members, "")
-	if e != nil || len(rows) != 3 || rows[0].Name != "Alice" || rows[0].Points() != 275 || rows[0].Position != 1 || rows[1].Name != "Bob" || rows[1].Points() != 275 || rows[1].Position != 1 || rows[2].Name != "Carol" || rows[2].Points() != 110 {
+	if e != nil || len(rows) != 3 || rows[0].Name != "Alice" || rows[0].Points() != 275 || rows[0].Position != 1 || rows[1].Name != "Bob" || rows[1].Points() != 275 || rows[1].Position != 1 || rows[2].Name != "Carol" || rows[2].Points() != 70 {
 		t.Fatal(rows, e)
 	}
 	rows, e = g.Ranking(ctx, members, "astronomia")

@@ -92,7 +92,7 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 		t.Fatal(f.messages)
 	}
 	send("profile", "member@lid", "!$persona", "")
-	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") || !strings.Contains(api.replies[0], "Pontuação:") || !strings.Contains(api.replies[0], "Tempo médio:") || !strings.Contains(api.replies[0], "Tempos registrados: 1/1") || !strings.Contains(api.replies[0], "História: 1/1 (100,0%)") {
+	if len(api.replies) != 1 || !strings.Contains(api.replies[0], "Acertos: 1") || !strings.Contains(api.replies[0], "100,0%") || !strings.Contains(api.replies[0], "Pontuação líquida:") || !strings.Contains(api.replies[0], "Tempo médio:") || !strings.Contains(api.replies[0], "Tempos registrados: 1/1") || !strings.Contains(api.replies[0], "História: 1/1 (100,0%)") {
 		t.Fatal(api.replies)
 	}
 	send("otherprofile", "owner@lid", "!$persona @member", "", "member@lid")
@@ -114,5 +114,14 @@ func TestHandlerQuotedQuizAndProfile(t *testing.T) {
 	send("unauthorized", "not-in-group", "!$persona", "")
 	if len(api.replies) != 5 {
 		t.Fatal(api.replies)
+	}
+	send("start2", "owner@lid", "!$cur historia", "")
+	send("wrong", "member@lid", "A", f.ids[len(f.ids)-1])
+	send("close2", "owner@lid", "!$solutio", "")
+	send("profile2", "member@lid", "!$persona", "")
+	for _, expected := range []string{"Pontuação líquida:* 110 pts", "Pontos por acertos: +100 pts", "Bônus de velocidade: +50 pts", "Pontos perdidos por erros: -40 pts", "História: 1/2 (50,0%) — 110 pts"} {
+		if !strings.Contains(api.replies[len(api.replies)-1], expected) {
+			t.Fatal(expected, api.replies)
+		}
 	}
 }

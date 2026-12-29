@@ -97,6 +97,6 @@ func (h *Handler) handleRanking(ctx context.Context, args string, actor Particip
 			break
 		}
 	}
-	out.WriteString("\n_Ordenado pela pontuação acumulada: acertos + bônus de velocidade. Empates compartilham posição._")
+	out.WriteString("\n_Ordenado pela pontuação líquida: acertos + bônus de velocidade − penalidades. Empates compartilham posição._")
 	reply(strings.TrimSpace(out.String()), "")
 }

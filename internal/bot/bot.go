@@ -237,7 +237,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleLiturgy(ctx, args, now, reply)
 	case ScriptureCommand, VerbumCommand:
 		h.handleScripture(ctx, cmd, args, reply)
-	case AppointCommand, RemoveRoleCommand:
+	case AppointCommand, RemoveRoleCommand, FormalizeRoleCommand, RenewRoleCommand:
 		h.changeRole(ctx, m, cmd, args, event, now, zone, reply, logf)
 	case HelpCommand:
 		if args != "" {
@@ -260,7 +260,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			reply("Governança indisponível.", "")
 			return
 		}
-		for _, part := range updates.Split(g.Display(), 2800) {
+		for _, part := range updates.Split(g.DisplayAt(now, zone), 2800) {
 			reply("🏛️ *"+h.Name+" — ORDO INSTITUTIONIS*\n\n"+part, "")
 		}
 	case CalendarCommand, AgendaCommand, NextCommand:

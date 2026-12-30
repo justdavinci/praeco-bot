@@ -23,6 +23,7 @@ const (
 	Administrator Role = "administrator"
 	Director      Role = "director"
 	Editorial     Role = "editor"
+	Organizer     Role = "organizer"
 )
 
 func (r Role) Label() string {
@@ -33,6 +34,8 @@ func (r Role) Label() string {
 		return "Direção"
 	case Editorial:
 		return "Conselho Editorial"
+	case Organizer:
+		return "Organizador"
 	}
 	return ""
 }
@@ -43,6 +46,10 @@ var (
 	ErrOccupied     = errors.New("director role already occupied")
 	ErrAlready      = errors.New("member already holds the role")
 	ErrAbsent       = errors.New("member does not hold the role")
+	ErrTermRecorded = errors.New("the role already has a recorded term")
+	ErrTermMissing  = errors.New("the role has no recorded term")
+	ErrTermActive   = errors.New("the recorded term has not ended")
+	ErrTermDate     = errors.New("invalid term effective date")
 )
 
 type Decision struct {
@@ -54,9 +61,15 @@ type Decision struct {
 	At          time.Time `json:"data"`
 	MonarchName string    `json:"nome_monarca"`
 	MemberName  string    `json:"nome_membro"`
+	TermStart   string    `json:"inicio_vigencia,omitempty"`
+	TermEnd     string    `json:"termino_vigencia,omitempty"`
 }
 type Change struct {
 	Appoint     bool
+	Formalize   bool
+	Renew       bool
+	EffectiveDate string // optional YYYY-MM-DD for documented formalization
+	Location    *time.Location
 	Role        Role
 	Event       string
 	At          time.Time
@@ -77,8 +90,11 @@ var eventRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 func validateDecisions(ds []Decision) error {
 	seen := map[string]bool{}
 	for _, d := range ds {
-		if !eventRE.MatchString(d.Event) || seen[d.Event] || d.Role.Label() == "" || (d.Action != "nomeacao" && d.Action != "exoneracao") || d.Monarch == "" || d.Member == "" || d.At.IsZero() || d.MonarchName == "" || d.MemberName == "" {
+		if !eventRE.MatchString(d.Event) || seen[d.Event] || d.Role.Label() == "" || (d.Action != "nomeacao" && d.Action != "exoneracao" && d.Action != "formalizacao" && d.Action != "renovacao") || d.Monarch == "" || d.Member == "" || d.At.IsZero() || d.MonarchName == "" || d.MemberName == "" {
 			return errors.New("invalid or duplicate governance decision")
+		}
+		if err := validateTermDecision(d); err != nil {
+			return err
 		}
 		seen[d.Event] = true
 	}
@@ -187,7 +203,7 @@ func (s *Store) Change(ctx context.Context, c Change, resolve Resolve) (Result, 
 	if !ok {
 		return Result{}, errors.New("governance writer unavailable")
 	}
-	if c.Role.Label() == "" || !eventRE.MatchString(c.Event) || c.At.IsZero() || resolve == nil {
+	if c.Role.Label() == "" || !eventRE.MatchString(c.Event) || c.At.IsZero() || resolve == nil || (c.Formalize && c.Renew) || ((c.Formalize || c.Renew) && (!c.Role.Temporary() || c.Appoint)) || (c.EffectiveDate != "" && !c.Formalize) {
 		return Result{}, errors.New("invalid governance request")
 	}
 	for attempt := 0; attempt < 4; attempt++ {
@@ -252,13 +268,32 @@ func (s *Store) Change(ctx context.Context, c Change, resolve Resolve) (Result, 
 			g.Members[key] = m
 		}
 		switch c.Role {
-		case Administrator, Editorial:
+		case Administrator, Editorial, Organizer:
 			roles := &g.Administrators
 			if c.Role == Editorial {
 				roles = &g.Editorial
+			} else if c.Role == Organizer {
+				roles = &g.Organizers
 			}
 			has := containsRole(*roles, key)
-			if c.Appoint {
+			if c.Formalize || c.Renew {
+				if !has {
+					return Result{}, ErrAbsent
+				}
+				last, ok := g.LastRoleDecision(c.Role, key)
+				if c.Formalize && ok && last.TermStart != "" {
+					return Result{}, ErrTermRecorded
+				}
+				if c.Renew {
+					if !ok || last.TermEnd == "" {
+						return Result{}, ErrTermMissing
+					}
+					if localDate(c.At, c.Location) < last.TermEnd {
+						return Result{}, ErrTermActive
+					}
+				}
+				// The role is already held. Formalization/renewal updates the decision log only.
+			} else if c.Appoint {
 				if has {
 					return Result{}, ErrAlready
 				}
@@ -286,10 +321,32 @@ func (s *Store) Change(ctx context.Context, c Change, resolve Resolve) (Result, 
 			}
 		}
 		action := "nomeacao"
-		if !c.Appoint {
+		switch {
+		case c.Formalize:
+			action = "formalizacao"
+		case c.Renew:
+			action = "renovacao"
+		case !c.Appoint:
 			action = "exoneracao"
 		}
 		d := Decision{Event: c.Event, Action: action, Role: c.Role, Monarch: g.Monarch, Member: key, At: c.At.UTC(), MonarchName: g.Members[g.Monarch].Name, MemberName: g.Members[key].Name}
+		if c.Role.Temporary() && action != "exoneracao" {
+			start := localDate(c.At, c.Location)
+			if c.EffectiveDate != "" {
+				start = c.EffectiveDate
+				if start > localDate(c.At, c.Location) {
+					return Result{}, ErrTermDate
+				}
+				if last, ok := g.LastRoleDecision(c.Role, key); ok && start < localDate(last.At, c.Location) {
+					return Result{}, ErrTermDate
+				}
+			}
+			end, err := addThreeMonths(start)
+			if err != nil {
+				return Result{}, ErrTermDate
+			}
+			d.TermStart, d.TermEnd = start, end
+		}
 		g.Decisions = append(g.Decisions, d)
 		raw, e := json.MarshalIndent(g, "", "  ")
 		if e != nil || len(raw) > 900*1024 {
@@ -298,7 +355,7 @@ func (s *Store) Change(ctx context.Context, c Change, resolve Resolve) (Result, 
 		if _, e = Parse(raw); e != nil {
 			return Result{}, e
 		}
-		commit := fmt.Sprintf("governance: %s %s (%s)", map[bool]string{true: "appoint", false: "remove"}[c.Appoint], c.Role, c.Event[:12])
+		commit := fmt.Sprintf("governance: %s %s (%s)", action, c.Role, c.Event[:12])
 		e = w.CommitFiles(ctx, s.Repo, s.Branch, head, commit, map[string]string{s.Path: string(raw) + "\n"})
 		if e == nil {
 			return Result{Decision: d}, nil

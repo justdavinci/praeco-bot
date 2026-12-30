@@ -639,3 +639,12 @@ retries temporary failures within fifteen minutes using the same persistent
 message ID, and never backfills yesterday. Manual lookup does not count as an
 automatic delivery. Existing safety pauses and the shared outbound queue
 remain in effect. No extra token or .env modification is needed.
+
+## Grupo administrativo: admissões e comunicações
+
+Configure `PRAECO_ADMIN_GROUP_JID` com o JID de um grupo **restrito à equipe**, distinto dos grupos principal e Certamen (consulte `praeco groups`). A configuração vazia desativa ambos os recursos. O bot precisa estar nesse grupo. Não use um grupo público.
+
+- O Praeco verifica `ADMISSOES/<uuid>.json` no repositório privado administrativo, usando a mesma autenticação e intervalo de monitoramento já configurados. Cada arquivo válido é encaminhado uma vez por registro (inclusive candidaturas pendentes na primeira execução). Edições posteriores não geram novos avisos. A fila SQLite persiste entre reinicializações, reutiliza IDs de mensagens e aguarda a conexão; a entrega exatamente uma vez não pode ser garantida pelo WhatsApp em caso de falha entre envio e confirmação.
+- `!$epistula sugestão | texto`, `!$epistula proposta | texto`, `!$epistula dúvida | texto`, `!$epistula relato | texto` ou `!$epistula texto`: envia uma comunicação identificada à equipe. Qualquer membro verificado do grupo principal pode usá-lo no grupo ou no privado; para discrição, prefira o privado. O bot confirma somente após confirmar o envio. Não cria Issues, não publica suas mensagens no repositório oficial.
+- Mantenha `ADMISSOES/` abaixo de 1000 arquivos ativos; ao arquivar registros antigos, mova-os para uma pasta privada fora desse diretório. O monitor não lê outras pastas.
+- Os registros de admissão contêm dados pessoais: não publique, compartilhe ou copie para o repositório público. Não exponha o token. O envio usa a mesma fila, pausas e proteção de mensagens já existentes.

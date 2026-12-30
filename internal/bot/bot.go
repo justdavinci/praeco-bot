@@ -77,6 +77,7 @@ type Handler struct {
 	Duellum            *duellum.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
 	RedirectChallenges bool     // main group has a separate Certamen
+	Administration     updates.Sender // private team destination
 	RankingAPI         GroupAPI // common Certamen roster for rankings
 }
 
@@ -202,6 +203,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	issuer := ledger.NewMember(actor.IDs, name)
 	switch cmd {
+	case AdministrationCommand:
+		sendAdministration(ctx,h.Administration,args,m,actor,zone,func(s string){reply(s,"")})
 	case VictorCommand, PodiumCommand:
 		h.handleIllustrated(ctx, cmd, args, actor, ps, reply)
 	case PortraitCommand:

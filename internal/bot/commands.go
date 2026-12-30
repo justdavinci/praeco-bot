@@ -27,6 +27,7 @@ type groupCommand struct {
 var groupCommands = []groupCommand{
 	{HelpCommand, "", "Exibir comandos.", generalCommands},
 	{HierarchyCommand, "", "Consultar hierarquia institucional.", institutionalCommands},
+	{AdministrationCommand, "[categoria |] mensagem", "Enviar mensagem à Administração; também no privado do bot.", institutionalCommands},
 	{ListCommand, "", "Consultar advertências vigentes.", institutionalCommands},
 	{CalendarCommand, "", "Consultar próximas atividades.", institutionalCommands},
 	{AgendaCommand, "", "Consultar atividades restantes de hoje.", institutionalCommands},

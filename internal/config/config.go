@@ -11,7 +11,7 @@ import (
 )
 
 type Config struct {
-	Name, GroupJID, CertamenJID, DataDir                                         string
+	Name, GroupJID, CertamenJID, AdminGroupJID, DataDir                                         string
 	MonitorRepo, MonitorBranch, MonitorPath, MonitorToken                        string
 	AdminRepo, AdminBranch, AdminToken                                           string
 	NoticesPath, CalendarPath, GovernancePath, ProvocationsPath, CuriositiesPath, DuelsPath string
@@ -50,6 +50,7 @@ func Load(run bool) (Config, error) {
 		Name:                env("PRAECO_NAME", "Praeco"),
 		GroupJID:            env("PRAECO_GROUP_JID", ""),
 		CertamenJID:         env("PRAECO_CERTAMEN_JID", ""),
+		AdminGroupJID:       env("PRAECO_ADMIN_GROUP_JID", ""),
 		DataDir:             env("PRAECO_DATA_DIR", "./data"),
 		MonitorRepo:         env("PRAECO_MONITOR_REPO", ""),
 		MonitorBranch:       env("PRAECO_MONITOR_BRANCH", "main"),
@@ -91,6 +92,9 @@ func Load(run bool) (Config, error) {
 	}
 	if c.CertamenJID != "" && (!strings.HasSuffix(c.CertamenJID, "@g.us") || c.CertamenJID == c.GroupJID) {
 		return c, errors.New("PRAECO_CERTAMEN_JID must be a different WhatsApp group JID")
+	}
+	if c.AdminGroupJID != "" && (!strings.HasSuffix(c.AdminGroupJID, "@g.us") || c.AdminGroupJID == c.GroupJID || c.AdminGroupJID == c.CertamenJID) {
+		return c, errors.New("PRAECO_ADMIN_GROUP_JID must be a separate WhatsApp group JID")
 	}
 	if raw := env("PRAECO_CERTAMEN_TIMES", ""); raw != "" {
 		if c.CertamenJID == "" {

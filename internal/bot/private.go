@@ -28,7 +28,7 @@ const (
 
 func PrivateKnown(c string) bool {
 	switch c {
-	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, PortraitCommand, LiturgyCommand, DuellumCommand:
+	case NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, PortraitCommand, LiturgyCommand, DuellumCommand, AdministrationCommand:
 		return true
 	}
 	return false
@@ -40,6 +40,7 @@ type PrivateAPI interface {
 }
 type PrivateHandler struct {
 	API         PrivateAPI
+	Administration updates.Sender
 	Scheduler   *schedule.Scheduler
 	Provocation *provocation.Game
 	Duellum     *duellum.Game
@@ -77,7 +78,7 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 	if !ok || !matches([]string{m.Chat}, actor) {
 		return
 	}
-	if cmd != IdentityCommand && cmd != PortraitCommand && cmd != LiturgyCommand && !actor.Admin {
+	if cmd != IdentityCommand && cmd != PortraitCommand && cmd != LiturgyCommand && cmd != AdministrationCommand && !actor.Admin {
 		return
 	}
 	if a, ok := h.API.(interface {
@@ -89,6 +90,10 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 		BeginTyping(context.Context, string) func()
 	}); ok {
 		defer a.BeginTyping(ctx, m.Chat)()
+	}
+	if cmd == AdministrationCommand {
+		sendAdministration(ctx,h.Administration,args,m,actor,h.Location,reply)
+		return
 	}
 	if cmd == LiturgyCommand {
 		h.handleLiturgySchedule(ctx, args, actor, ps, reply)

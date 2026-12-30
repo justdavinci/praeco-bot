@@ -214,3 +214,25 @@ func (c *Client) CommitFiles(ctx context.Context, repo, branch, parent, message 
 	_, _, err = c.do(ctx, "PATCH", repoPath(repo)+"/git/refs/heads/"+escPath(branch), "", map[string]any{"sha": commit.SHA, "force": false}, nil)
 	return err
 }
+
+// Directory lists small directories of file records (not their contents).
+// Fail closed at the Contents API limit rather than silently missing admissions.
+type Directory struct {
+	Files []DirectoryFile
+	ETag string
+	NotModified bool
+}
+type DirectoryFile struct {
+	Path string `json:"path"`
+	Type string `json:"type"`
+}
+func (c *Client) ListFiles(ctx context.Context,repo,ref,path,etag string) (Directory,error) {
+	var files []DirectoryFile
+	status,next,err:=c.do(ctx,"GET",repoPath(repo)+"/contents/"+escPath(path)+"?"+url.Values{"ref":[]string{ref}}.Encode(),etag,nil,&files)
+	if err!=nil {return Directory{},err}
+	if status==304 {return Directory{NotModified:true,ETag:etag},nil}
+	if len(files)>=1000 {return Directory{},errors.New("admission directory reached GitHub Contents API limit; archive older records")}
+	out:=Directory{ETag:next}
+	for _,file:=range files {if file.Type=="file" {out.Files=append(out.Files,file)}}
+	return out,nil
+}

@@ -14,6 +14,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/justdavinci/praeco-bot/internal/admission"
 	"github.com/justdavinci/praeco-bot/internal/anagram"
 	"github.com/justdavinci/praeco-bot/internal/bot"
 	"github.com/justdavinci/praeco-bot/internal/config"
@@ -193,6 +194,15 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if certGroup != group {
 		gameWA = &bot.WhatsApp{Client: cli, Group: certGroup, Guard: guard, Queue: wa.Queue, Typing: c.Typing, TypingMin: c.TypingMin}
 	}
+	var adminWA *bot.WhatsApp
+	var admissions *admission.Monitor
+	if c.AdminGroupJID != "" {
+		adminGroup, e := bot.ParseGroup(c.AdminGroupJID)
+		if e != nil || adminGroup == group || adminGroup == certGroup { return errors.New("invalid or overlapping administrative group") }
+		adminWA = &bot.WhatsApp{Client: cli, Group: adminGroup, Guard: guard, Queue: wa.Queue, Typing: c.Typing, TypingMin: c.TypingMin}
+		admissions = &admission.Monitor{API: admin, Sender: adminWA, DB: db, Repo: c.AdminRepo, Branch: c.AdminBranch, Interval: c.PollInterval, Location: c.Location, Logf: log.Printf}
+		if err = admissions.Init(); err != nil { return err }
+	}
 	gov := &governance.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.GovernancePath}
 	notices := &schedule.Store{API: admin, Repo: c.AdminRepo, Branch: c.AdminBranch, Path: c.NoticesPath, Location: c.Location}
 	planner := &schedule.Scheduler{DB: db, Notices: notices, Calendar: githubapi.New(c.MonitorToken), Repo: c.MonitorRepo, Branch: c.MonitorBranch, Path: c.CalendarPath, Group: group.String(), Name: c.Name, Location: c.Location, Interval: c.PollInterval, MentionDailyLimit: c.MentionDailyLimit, Sender: wa, Logf: log.Printf}
@@ -243,6 +253,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 		log.Printf("public governance synchronization disabled; set PRAECO_PUBLIC_TOKEN to enable")
 	}
 	private := &bot.PrivateHandler{API: wa, Scheduler: planner, Provocation: game, Duellum: duelGame, DuelAPI: gameWA, Governance: gov, Liturgy: dailyLiturgy, Store: notices, Location: c.Location, Logf: log.Printf}
+	if adminWA != nil { h.Administration = adminWA; private.Administration = adminWA }
 	handlerID := wa.Start(ctx, h, private, certHandler)
 	defer cli.RemoveEventHandler(handlerID)
 	if err = cli.Connect(); err != nil {
@@ -270,8 +281,11 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	} else {
 		close(publisherDone)
 	}
+	admissionDone := make(chan struct{})
+	if admissions != nil { go func(){ defer close(admissionDone); admissions.Run(plannerCtx) }() } else { close(admissionDone) }
 	m.Run(ctx)
 	stopPlanner()
+	<-admissionDone
 	<-publisherDone
 	<-plannerDone
 	<-gameDone

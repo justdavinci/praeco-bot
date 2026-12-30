@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	githubapi "github.com/justdavinci/praeco-bot/internal/github"
 	"go.mau.fi/whatsmeow/types"
@@ -21,6 +22,7 @@ type Roster struct {
 	Administrators []string          `json:"administradores"`
 	Director       string            `json:"diretor"`
 	Editorial      []string          `json:"conselho_editorial"`
+	Organizers     []string          `json:"organizadores,omitempty"`
 	Members        map[string]Member `json:"membros"`
 	Decisions      []Decision        `json:"historico_nomeacoes,omitempty"`
 }
@@ -52,7 +54,7 @@ func Parse(data []byte) (Roster, error) {
 			return Roster{}, errors.New("monarch requires a verified WhatsApp identity")
 		}
 	}
-	for _, role := range [][]string{g.Administrators, g.Editorial} {
+	for _, role := range [][]string{g.Administrators, g.Editorial, g.Organizers} {
 		seen := map[string]bool{}
 		for _, id := range role {
 			if _, ok := g.Members[id]; !ok || id == "" || seen[id] {
@@ -100,22 +102,24 @@ func (s *Store) Read(ctx context.Context, head string) (Roster, error) {
 	return Parse(f.Content)
 }
 func (g Roster) MonarchIDs() []string { return g.Members[g.Monarch].IDs }
-func (g Roster) Display() string {
+func (g Roster) Display() string { return g.DisplayAt(time.Now(), time.UTC) }
+
+func (g Roster) DisplayAt(now time.Time, loc *time.Location) string {
 	display := func(id string) string {
 		if m, ok := g.Members[id]; ok {
 			return m.Name
 		}
 		return "Não designado."
 	}
-	list := func(ids []string) string {
+	list := func(ids []string, role Role) string {
 		if len(ids) == 0 {
 			return "Não designados."
 		}
 		var lines []string
 		for _, id := range ids {
-			lines = append(lines, "• "+display(id))
+			lines = append(lines, "• "+display(id)+g.TermSuffix(role, id, now, loc))
 		}
 		return strings.Join(lines, "\n")
 	}
-	return "👑 *Monarcha*\n" + display(g.Monarch) + "\n\n🛡️ *Administratores*\n" + list(g.Administrators) + "\n\n📜 *Director*\n" + display(g.Director) + "\n\n🖋️ *Consilium Editoriale*\n" + list(g.Editorial)
+	return "👑 *Monarcha*\n" + display(g.Monarch) + "\n\n🛡️ *Administratores*\n" + list(g.Administrators, Administrator) + "\n\n📜 *Director*\n" + display(g.Director) + "\n\n🖋️ *Consilium Editoriale*\n" + list(g.Editorial, Editorial) + "\n\n📅 *Organizadores*\n" + list(g.Organizers, Organizer)
 }

@@ -52,6 +52,8 @@ var groupCommands = []groupCommand{
 	{RevokeCommand, "M-ID [motivo]", "Revogar uma advertência por ID.", adminCommands},
 	{AppointCommand, "", "", monarchCommands},
 	{RemoveRoleCommand, "", "", monarchCommands},
+	{FormalizeRoleCommand, "", "", monarchCommands},
+	{RenewRoleCommand, "", "", monarchCommands},
 }
 
 func Known(cmd string) bool {

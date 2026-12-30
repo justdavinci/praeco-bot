@@ -38,12 +38,16 @@ func publicName(name string) string {
 }
 
 func PublicDocuments(g Roster, loc *time.Location) (hierarchy, history string) {
+	return PublicDocumentsAt(g, loc, time.Now())
+}
+
+func PublicDocumentsAt(g Roster, loc *time.Location, now time.Time) (hierarchy, history string) {
 	if loc == nil {
 		loc = time.UTC
 	}
 	var a, b strings.Builder
 	a.WriteString("# Hierarquia institucional\n\n" + generatedNote)
-	role := func(label string, ids []string) {
+	role := func(label string, ids []string, kind Role) {
 		a.WriteString("## " + label + "\n\n")
 		if len(ids) == 0 {
 			a.WriteString("Não designado.\n\n")
@@ -51,7 +55,7 @@ func PublicDocuments(g Roster, loc *time.Location) (hierarchy, history string) {
 		}
 		for _, id := range ids {
 			if m, ok := g.Members[id]; ok {
-				a.WriteString("- " + publicName(m.Name) + "\n")
+				a.WriteString("- " + publicName(m.Name) + g.TermSuffix(kind, id, now, loc) + "\n")
 			}
 		}
 		a.WriteString("\n")
@@ -62,22 +66,28 @@ func PublicDocuments(g Roster, loc *time.Location) (hierarchy, history string) {
 		}
 		return []string{id}
 	}
-	role("Monarca", singleton(g.Monarch))
-	role("Administração", g.Administrators)
-	role("Direção", singleton(g.Director))
-	role("Conselho Editorial", g.Editorial)
+	role("Monarca", singleton(g.Monarch), "")
+	role("Administração", g.Administrators, Administrator)
+	role("Direção", singleton(g.Director), Director)
+	role("Conselho Editorial", g.Editorial, Editorial)
+	role("Organizadores", g.Organizers, Organizer)
 	b.WriteString("# Histórico de nomeações e exonerações\n\n" + generatedNote)
-	b.WriteString("Registro dos atos de nomeação e exoneração efetuados pelo Monarca, em ordem de registro. Alterações anteriores ao registro eletrônico não são inferidas.\n\n")
-	b.WriteString("| Data e hora | Ato | Cargo | Titular | Monarca |\n|---|---|---|---|---|\n")
+	b.WriteString("Registro dos atos de nomeação, formalização, renovação e exoneração efetuados pelo Monarca, em ordem de registro. Vigências anteriores não documentadas não são inferidas.\n\n")
+	b.WriteString("| Data e hora | Ato | Cargo | Titular | Monarca | Início da vigência | Término da vigência |\n|---|---|---|---|---|---|---|\n")
 	if len(g.Decisions) == 0 {
-		b.WriteString("| — | Nenhum ato registrado. | — | — | — |\n")
+		b.WriteString("| — | Nenhum ato registrado. | — | — | — | — | — |\n")
 	}
 	for _, d := range g.Decisions {
 		action := "Nomeação"
-		if d.Action == "exoneracao" {
+		switch d.Action {
+		case "exoneracao":
 			action = "Exoneração"
+		case "formalizacao":
+			action = "Formalização"
+		case "renovacao":
+			action = "Renovação"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", d.At.In(loc).Format("02/01/2006 15:04 -07:00"), action, d.Role.Label(), publicName(d.MemberName), publicName(d.MonarchName))
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n", d.At.In(loc).Format("02/01/2006 15:04 -07:00"), action, d.Role.Label(), publicName(d.MemberName), publicName(d.MonarchName), FormatTermDate(d.TermStart), FormatTermDate(d.TermEnd))
 	}
 	return a.String(), b.String()
 }

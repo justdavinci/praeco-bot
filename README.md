@@ -221,6 +221,7 @@ The private governance file can be initialized with the following structure. Use
   "administradores": ["member-002"],
   "diretor": "",
   "conselho_editorial": [],
+  "organizadores": [],
   "membros": {
     "member-001": {
       "nome": "Monarch's display name",
@@ -245,9 +246,9 @@ git pull
 docker compose up -d --build
 ```
 
-Keep the same project directory, `.env` and named data volume. No additional token is needed if the existing administration token has read/write access to the private repository. Set the monarch in governance immediately after upgrading; until then the warning safeguard is fail-closed. Do not remove the SQLite volume or re-pair merely to update the program.
+Keep the same project directory, `.env` and named data volume. No additional token is needed if the existing administration token has read/write access to the private repository. Set the monarch in governance immediately after upgrading; until then the warning safeguard is fail-closed. Do not remove the SQLite volume or re-pair merely to update the program. Deploy the updated bot before introducing the new `organizadores` field or term decisions: older bot versions cannot validate the new roles or strictly rewrite the expanded schema. The new roster reader accepts old files without the field, and the field is added automatically when the first organizer is appointed.
 
-### Royal appointment and removal commands
+### Royal appointment, formalization, renewal and removal commands
 
 Once the monarch's WhatsApp aliases are configured, the **current monarch alone** may appoint and remove institutional officeholders in the configured group. Select an actual WhatsApp mention; typing a member's name is insufficient. These commands are intentionally not included in public help.
 
@@ -256,14 +257,22 @@ Once the monarch's WhatsApp aliases are configured, the **current monarch alone*
 !$nomina @membro director
 !$nomina @membro editor
 !$nomina @membro editor | Nome público
+!$nomina @membro organizador
+!$formaliza @membro editor 30/12/2026
+!$formaliza @membro organizer [DD/MM/AAAA]
+!$renova @membro editor
+!$renova @membro organizer
 !$amove @membro administrator
 !$amove @membro director
 !$amove @membro editor
+!$amove @membro organizador
 ```
 
-The canonical roles are `administrator` (administration), `director` (single director), and `editor` (editorial council). Portuguese aliases are accepted. The optional display name on an appointment is useful if WhatsApp does not provide a suitable contact name. The bot links the selected member's verified aliases to their existing roster entry or creates a new entry automatically; manually created records with empty aliases must first be linked by editing the private JSON (never guessed by display name). One member can hold multiple distinct roles. Exoneração removes only the selected office, preserving other offices and the member record. An occupied director office must be expressly vacated before appointing another director.
+The canonical roles are `administrator` (administration), `director` (single director), `editor` (editorial council), and `organizer` (organizers). Portuguese aliases are accepted. The optional display name on an appointment is useful if WhatsApp does not provide a suitable contact name. The bot links the selected member's verified aliases to their existing roster entry or creates a new entry automatically; manually created records with empty aliases must first be linked by editing the private JSON (never guessed by display name). One member can hold multiple distinct roles. Exoneração removes only the selected office, preserving other offices and the member record. An occupied director office must be expressly vacated before appointing another director.
 
-Each successful change appends a decision with the role, monarch, target, timestamp and hashed command event to the private `historico_nomeacoes` array in `GOVERNANCA.json`. The bot posts a named, mentioned institutional decree after confirming the Git commit. Replayed commands cannot reapply decisions, even after a later removal. The exact current governance snapshot and live group identities are checked on every attempt, including branch conflicts; an unconfigured or ambiguous monarch cannot mutate the roster. If a confirmation message fails to send, consult the hierarchy and the private history before repeating.
+Only `editor` and `organizer` have three-calendar-month terms. Use `!$nomina` for a new appointment only after receipt of the signed acceptance; it begins on the institutional date of the act. For a holder already appointed without a recorded term, use `!$formaliza @membro editor|organizer [DD/MM/AAAA]` after receipt of the signed term. Omit the date to use today; a documented past effective date cannot precede the existing appointment or occur in the future. The original appointment is retained, and formalization is a distinct act. After the term ends, use `!$renova` only after administrative approval and a fresh signed acceptance. No renewal or disciplinary sanction occurs automatically. The hierarchy marks a term as ended on its end date. Calendar-month arithmetic clamps to the last valid day of shorter months. Do not infer a term for legacy appointments.
+
+Each successful change appends a decision with the role, monarch, target, timestamp, hashed command event and applicable term dates to the private `historico_nomeacoes` array in `GOVERNANCA.json`. The bot posts a named, mentioned institutional act after confirming the Git commit. Replayed commands cannot reapply decisions, even after a later removal. The exact current governance snapshot and live group identities are checked on every attempt, including branch conflicts; an unconfigured or ambiguous monarch cannot mutate the roster. If a confirmation message fails to send, consult the hierarchy and the private history before repeating.
 
 Appointments and removals change institutional offices only. They **do not grant or revoke native WhatsApp administrator status**. The monarch's own designation or succession is not editable through these commands; it must be managed in the private governance file.
 
@@ -271,9 +280,9 @@ Appointments and removals change institutional offices only. They **do not grant
 
 To enable public publication, create a separate fine-grained GitHub token scoped to the **monitored public repository** with Contents: read and write (and the implicit metadata permission). Set `PRAECO_PUBLIC_TOKEN` in the deployment's private `.env`. Do not grant this token access to the private administrative repository. The monitoring token remains optional and read-only; administrative credentials are never reused for public writes. Without the new token, existing deployments continue working but publication is disabled.
 
-The bot generates `HIERARQUIA.md` (current role holders) and `HISTORICO_NOMEACOES.md` (the recorded appointments and removals, including institutional display names, role, date and monarch) in the monitored repository and branch. Override the paths with `PRAECO_PUBLIC_HIERARCHY_PATH` and `PRAECO_PUBLIC_HISTORY_PATH` only if desired. These are generated files, not inputs; keep them distinct from the calendar and changelog. Confirm that the institutional names and historical entries are appropriate for public disclosure before enabling. Raw WhatsApp identifiers, member keys, event hashes, warnings and the private file itself are never copied into these files.
+The bot generates `HIERARQUIA.md` (current role holders) and `HISTORICO_NOMEACOES.md` (recorded appointments, formalizations, renewals and removals, including institutional display names, role, dates of term when applicable, and monarch) in the monitored repository and branch. Override the paths with `PRAECO_PUBLIC_HIERARCHY_PATH` and `PRAECO_PUBLIC_HISTORY_PATH` only if desired. These are generated files, not inputs; keep them distinct from the calendar and changelog. Confirm that the institutional names and historical entries are appropriate for public disclosure before enabling. Raw WhatsApp identifiers, member keys, event hashes, warnings and the private file itself are never copied into these files.
 
-Every successful appointment or removal requests an immediate synchronization. A background reconciliation also runs at startup and the configured polling interval, so manual changes to the authorized private governance file and failed pushes are recovered. Both public documents are updated together in a single non-forced Git commit, only if the contents changed. The private governance remains authoritative: separate repositories cannot be updated atomically together, so public documents may be briefly outdated when an API call, token or branch protection prevents publication. Public-sync failures are logged and retried; they do not undo an already-recorded appointment. Existing public documents are replaced by the canonical projection, and historical decisions are not fabricated before the private decision log began. Ordinary previous revisions remain in Git history. The bot writes no website files and does not alter `ATUALIZACOES.md` for these publications.
+Every successful appointment, formalization, renewal or removal requests an immediate synchronization. A background reconciliation also runs at startup and the configured polling interval, so manual changes to the authorized private governance file and failed pushes are recovered. Both public documents are updated together in a single non-forced Git commit, only if the contents changed. The private governance remains authoritative: separate repositories cannot be updated atomically together, so public documents may be briefly outdated when an API call, token or branch protection prevents publication. Public-sync failures are logged and retried; they do not undo an already-recorded appointment. Existing public documents are replaced by the canonical projection, and historical decisions are not fabricated before the private decision log began. Ordinary previous revisions remain in Git history. The bot writes no website files and does not alter `ATUALIZACOES.md` for these publications.
 
 ### Scripture lookup
 

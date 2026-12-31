@@ -22,6 +22,7 @@ const Directory = "ADMISSOES"
 type Answers struct {
 	Name string `json:"name"`
 	Email string `json:"email"`
+	WhatsApp string `json:"whatsapp,omitempty"`
 	Area string `json:"area"`
 	Reason string `json:"reason"`
 	Contribution string `json:"contribution"`
@@ -47,6 +48,8 @@ type Submission struct {
 
 var submissionID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 
+var admissionPhone = regexp.MustCompile(`^\+?[0-9(). -]+$`)
+
 func parse(path string, content []byte) (Submission, error) {
 	var s Submission
 	if err := json.Unmarshal(content, &s); err != nil { return s, errors.New("invalid admission JSON") }
@@ -57,8 +60,16 @@ func parse(path string, content []byte) (Submission, error) {
 		!s.Terms.Rules || !s.Terms.Respect || !s.Terms.Purpose || !s.Terms.Privacy {
 		return s, errors.New("invalid admission record")
 	}
-	for _, field := range []struct{ value string; limit int }{{s.Answers.Name,80},{s.Answers.Email,160},{s.Answers.Area,500},{s.Answers.Reason,700},{s.Answers.Contribution,700},{s.Answers.Activities,700},{s.Answers.Skills,700}} {
+	for _, field := range []struct{ value string; limit int }{{s.Answers.Name,80},{s.Answers.Email,160},{s.Answers.WhatsApp,40},{s.Answers.Area,500},{s.Answers.Reason,700},{s.Answers.Contribution,700},{s.Answers.Activities,700},{s.Answers.Skills,700}} {
 		if len([]rune(field.value)) > field.limit { return s, errors.New("admission field exceeds limit") }
+	}
+	if s.Answers.WhatsApp != "" {
+		if !admissionPhone.MatchString(s.Answers.WhatsApp) { return s, errors.New("invalid WhatsApp number") }
+		digits := 0
+		for _, ch := range s.Answers.WhatsApp { if ch >= '0' && ch <= '9' { digits++ } }
+		minimum := 10
+		if strings.HasPrefix(s.Answers.WhatsApp, "+") { minimum = 8 }
+		if digits < minimum || digits > 15 { return s, errors.New("invalid WhatsApp number") }
 	}
 	return s,nil
 }
@@ -68,7 +79,9 @@ func yes(v bool) string { if v {return "Sim"}; return "Não" }
 func render(s Submission, source string, zone *time.Location) []string {
 	if zone == nil {zone = time.UTC}
 	a := s.Answers
-	body := fmt.Sprintf("*Nome:* %s\n*E-mail:* %s\n*Recebida:* %s\n\n*Áreas de interesse*\n%s\n\n*Motivação*\n%s\n\n*Contribuição*\n%s\n\n*Interesse em atividades coletivas*\n%s\n\n*Habilidades e conhecimentos*\n%s\n\n*Termos:* aceitos\n*Ciência do tratamento administrativo:* sim\n*Autoriza publicar primeiro nome:* %s", a.Name,a.Email,s.SubmittedAt.In(zone).Format("02/01/2006 15:04"),a.Area,a.Reason,a.Contribution,a.Activities,a.Skills,yes(s.Terms.PublicName))
+	phone := a.WhatsApp
+	if phone == "" {phone = "Não informado"}
+	body := fmt.Sprintf("*Nome:* %s\n*E-mail:* %s\n*WhatsApp:* %s\n*Recebida:* %s\n\n*Áreas de interesse*\n%s\n\n*Motivação*\n%s\n\n*Contribuição*\n%s\n\n*Interesse em atividades coletivas*\n%s\n\n*Habilidades e conhecimentos*\n%s\n\n*Termos:* aceitos\n*Ciência do tratamento administrativo:* sim\n*Autoriza publicar primeiro nome:* %s", a.Name,a.Email,phone,s.SubmittedAt.In(zone).Format("02/01/2006 15:04"),a.Area,a.Reason,a.Contribution,a.Activities,a.Skills,yes(s.Terms.PublicName))
 	parts := updates.Split(body, 2600)
 	for i,p := range parts {
 		parts[i] = fmt.Sprintf("🏛️ *ADMISSIO — NOVA CANDIDATURA*\n*Registro:* %s · %d/%d\n\n%s\n\nRegistro privado: %s",s.ID,i+1,len(parts),p,source)

@@ -448,9 +448,9 @@ game group, not published to GitHub, and the bot does not retain a permanent arc
 
 There is one duel at a time. The invite expires after 60 seconds. Five multiple-choice
 questions are shown in the game group; the first valid submission, made privately
-using the unique round code printed in the prompt (e.g. `!$duellum ABC123-1 B`),
+by sending just the chosen letter (e.g. `B`, or optionally `!$duellum B`),
 is final. The 30-second timer starts only after the question is delivered. Answers are
-recorded silently and both choices are revealed only when the turn ends. Correct
+recorded silently and both choices are revealed only when the turn ends. The bot binds each incoming answer to the current round internally; duplicate events and stale round tokens are rejected. Correct
 answers earn one point; missed or incorrect answers earn zero. Up to three distinct
 tie-break rounds are available; a remaining tie counts as a draw. A wholly unanswered
 duel is void. Declined/expired invitations do not change ratings.

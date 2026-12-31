@@ -112,3 +112,20 @@ func TestConcurrentResultDelivery(t *testing.T){
 	rank,err:=g.Store.Ranking(ctx,[]Player{a,b})
 	if err!=nil||len(rank)!=2||rank[0].Wins!=1||rank[0].Rating!=1516{t.Fatal(rank,err)}
 }
+
+func TestImplicitAnswerBindingAndReplay(t *testing.T){
+	ctx:=context.Background();g,s,now:=fixture(t)
+	g.Start(ctx,"implicit","logica",a,b);g.Accept(ctx,b.IDs,true)
+	if strings.Contains(s.sent[1].text,g.active.code){t.Fatal("internal round token exposed")}
+	first:=g.BindAnswer("","a",a.IDs,"evt-1",*now)
+	if first==""||g.BindAnswer("","A",[]string{"stranger"},"x",*now)!=""{t.Fatal("binding failed or outsider accepted")}
+	if !g.AnswerEvent(first,"A",a.IDs,*now,"evt-1"){t.Fatal("first answer rejected")}
+	second:=g.BindAnswer("","B",b.IDs,"evt-2",*now)
+	if !g.AnswerEvent(second,"B",b.IDs,*now,"evt-2"){t.Fatal("second answer rejected")}
+	oldAt:=*now;*now=now.Add(2*time.Second);g.Tick(ctx)
+	if g.BindAnswer("","A",a.IDs,"evt-1",*now)!=""{t.Fatal("replayed answer bound to new round")}
+	if g.BindAnswer("","A",a.IDs,"delayed",oldAt)!=""{t.Fatal("delayed pre-round message accepted")}
+	if g.AnswerEvent(first,"C",a.IDs,*now,"queued-before"){t.Fatal("old round token accepted after queue delay")}
+	current:=g.BindAnswer("","D",a.IDs,"evt-3",*now)
+	if current==""||current==first||!g.AnswerEvent(current,"D",a.IDs,*now,"evt-3"){t.Fatal("current answer rejected")}
+}

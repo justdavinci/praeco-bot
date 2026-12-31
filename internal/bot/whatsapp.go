@@ -421,15 +421,23 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 				text = caption
 				quoteID, mentions = "", nil
 			}
+			senderIDs := ids(e.Info.Sender, e.Info.SenderAlt)
+			var duelRound string
+			if !e.Info.IsGroup && portrait == nil && private != nil && private.Duellum != nil {
+				if code, letter, ok := duelAnswerInput(text); ok {
+					duelRound = private.Duellum.BindAnswer(code, letter, senderIDs, string(e.Info.ID), e.Info.Timestamp)
+					if duelRound == "" { return }
+				}
+			}
 			cmd, _ := Command(text)
 			answer := e.Info.IsGroup && quoteID != "" && provocation.Letter(text) != ""
 			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil && (handler.acceptsAnagramReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text)) {
 				answer = true
 			}
-			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && !PrivateKnown(cmd) && !controlKnown(cmd)) {
+			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && duelRound == "" && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, ReceivedAt: receivedAt, SenderIDs: ids(e.Info.Sender, e.Info.SenderAlt), Mentioned: mentions, PushName: e.Info.PushName, PortraitUpload: portrait}
+			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, DuelRound: duelRound, ReceivedAt: receivedAt, SenderIDs: senderIDs, Mentioned: mentions, PushName: e.Info.PushName, PortraitUpload: portrait}
 			if m.Private {
 				m.Group = w.Group.ToNonAD().String()
 			}

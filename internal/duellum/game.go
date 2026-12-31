@@ -37,6 +37,7 @@ type matchState struct {
 	round int
 	score [2]int
 	answers [2]string
+	answeredEvents map[string]struct{} // deduplicate WhatsApp events across rounds
 	submissions int
 	code string
 	deadline time.Time
@@ -109,30 +110,51 @@ func(g *Game) prompt(r *matchState,previous string){
 	r.code=strings.ToUpper(r.id[:min(len(r.id),12)])+fmt.Sprintf("-%d",r.round+1)
 	n:=fmt.Sprintf("%d/%d",r.round+1,Rounds)
 	if r.round>=Rounds{n=fmt.Sprintf("DESEMPATE %d/%d",r.round-Rounds+1,ExtraRounds)}
-	g.enqueue(r,fmt.Sprintf("⚔️ *DUELLUM — %s*\n\n%s*Disciplina:* %s\n\n%s\n\n*Respostas somente no privado do Praeco:*\n!$duellum %s A\n(Troque A pela alternativa escolhida. A primeira resposta válida é definitiva.)\n⏳ 30 segundos após o envio.",n,previous,q.DisciplineLabel(),q.Prompt,r.code))
+	g.enqueue(r,fmt.Sprintf("⚔️ *DUELLUM — %s*\n\n%s*Disciplina:* %s\n\n%s\n\n*Respostas somente no privado do Praeco:*\nEnvie apenas *A*, *B*, *C*, *D* ou *E*.\n(A primeira resposta válida é definitiva.)\n⏳ 30 segundos após o envio.",n,previous,q.DisciplineLabel(),q.Prompt))
 }
 
-// AcceptsAnswer is a cheap gate before querying current group metadata.
-func (g *Game) AcceptsAnswer(code, letter string, ids []string) bool {
-	if provocation.Letter(letter) == "" { return false }
+// BindAnswer captures the active round before the WhatsApp event is queued.
+// An empty code means the member is replying to the current round. The
+// optional legacy code remains supported; it is never printed again.
+func (g *Game) BindAnswer(code, letter string, ids []string, event string, sentAt time.Time) string {
+	if provocation.Letter(letter) == "" { return "" }
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	r := g.active
-	if r == nil || r.phase != playing || r.deadline.IsZero() || !g.now().Before(r.deadline) || !strings.EqualFold(code,r.code) { return false }
+	if r == nil || r.phase != playing || r.deadline.IsZero() || !g.now().Before(r.deadline) || (code != "" && !strings.EqualFold(code,r.code)) { return "" }
+	// WhatsApp's timestamp is second-resolution. Reject older messages;
+	// the precise receipt timestamp and captured token are checked on commit.
+	if !sentAt.IsZero() && sentAt.Before(r.deadline.Add(-AnswerTime).Truncate(time.Second)) { return "" }
+	if _, seen := r.answeredEvents[event]; event != "" && seen { return "" }
 	i := playerIndex(r, ids)
-	return i >= 0 && r.answers[i] == ""
+	if i < 0 || r.answers[i] != "" { return "" }
+	return r.code
 }
 
-// Answer validates the verified player's identity, round-specific token,
-// first submission and the deadline. Never publishes a private answer here.
-func(g *Game) Answer(code,letter string,ids []string,received time.Time)bool{
+func (g *Game) AcceptsAnswer(code, letter string, ids []string) bool {
+	return code != "" && g.BindAnswer(code,letter,ids,"",time.Time{}) != ""
+}
+
+// Answer preserves the round-specific API for existing callers and tests.
+func (g *Game) Answer(code,letter string,ids []string,received time.Time) bool {
+	return g.AnswerEvent(code,letter,ids,received,"")
+}
+
+// AnswerEvent requires the captured round token, current verified identity,
+// first submission and deadline. Replayed event IDs cannot answer a later round.
+func (g *Game) AnswerEvent(code,letter string,ids []string,received time.Time,event string) bool {
 	letter=provocation.Letter(letter)
 	g.mu.Lock();defer g.mu.Unlock()
 	r:=g.active
 	if r==nil||r.phase!=playing||r.deadline.IsZero()||!strings.EqualFold(code,r.code)||letter==""{return false}
 	i:=playerIndex(r,ids)
 	now:=g.now();if received.IsZero(){received=now}
-	if i<0||r.answers[i]!=""||!received.Before(r.deadline)||!now.Before(r.deadline){return false}
+	if i<0||r.answers[i]!=""||received.Before(r.deadline.Add(-AnswerTime))||!received.Before(r.deadline)||!now.Before(r.deadline){return false}
+	if event!="" {
+		if _,seen:=r.answeredEvents[event];seen{return false}
+		if r.answeredEvents==nil{r.answeredEvents=make(map[string]struct{})}
+		r.answeredEvents[event]=struct{}{}
+	}
 	r.answers[i]=letter;r.submissions++
 	return true
 }

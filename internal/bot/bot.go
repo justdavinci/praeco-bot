@@ -35,6 +35,7 @@ const (
 type Message struct {
 	Group, ID, Text string
 	QuoteID         string
+	DuelRound       string // bound at event intake; never supplied by the user
 	ReceivedAt      time.Time
 	Chat            string
 	Private         bool

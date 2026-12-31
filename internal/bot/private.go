@@ -57,14 +57,15 @@ func (h *PrivateHandler) Handle(ctx context.Context, m Message) {
 	if !m.Private || m.Chat == "" || m.ID == "" {
 		return
 	}
+	if code, letter, ok := duelAnswerInput(m.Text); ok {
+		h.handleDuelAnswer(ctx, m, code, letter)
+		return
+	}
 	cmd, args := Command(m.Text)
 	if !PrivateKnown(cmd) {
 		return
 	}
-	if cmd == DuellumCommand {
-		h.handleDuelAnswer(ctx, m, args)
-		return
-	}
+	if cmd == DuellumCommand { return }
 	reply := func(text string) {
 		if e := h.API.PrivateReply(ctx, m.Chat, text); e != nil && h.Logf != nil {
 			h.Logf("private reply failed: %v", e)

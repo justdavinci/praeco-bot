@@ -29,12 +29,17 @@ func TestDuelDispatchAndPrivateRoster(t *testing.T){
 	if len(s.messages)!=1||!strings.Contains(s.messages[0],"Bob"){t.Fatalf("invite failed: %v",s.messages)}
 	h.Handle(ctx,Message{Group:h.Group,ID:"accept",SenderIDs:b.IDs,Text:DuellumCommand+" accepto"})
 	if len(s.messages)!=2{t.Fatal("accept failed")}
-	_,after,ok:=strings.Cut(s.messages[1],"!$duellum ");if !ok{t.Fatal("missing answer code")}
-	fields:=strings.Fields(after);code:=fields[0]
+	if !strings.Contains(s.messages[1],"Envie apenas *A*") || strings.Contains(s.messages[1],"!$duellum "){t.Fatal("prompt must not display a round code or require a command")}
 	private:=PrivateHandler{Duellum:game,DuelAPI:api}
-	private.Handle(ctx,Message{Private:true,Chat:"stranger@lid",ID:"stranger",SenderIDs:[]string{"stranger@lid"},Text:DuellumCommand+" "+code+" A"})
-	private.Handle(ctx,Message{Private:true,Chat:"a@lid",ID:"answer-A",SenderIDs:a.IDs,Text:DuellumCommand+" "+code+" A"})
-	private.Handle(ctx,Message{Private:true,Chat:"b@lid",ID:"answer-B",SenderIDs:b.IDs,Text:DuellumCommand+" "+code+" B"})
+	private.Handle(ctx,Message{Private:true,Chat:"stranger@lid",ID:"stranger",SenderIDs:[]string{"stranger@lid"},Text:"A"})
+	private.Handle(ctx,Message{Private:true,Chat:"a@lid",ID:"answer-A",SenderIDs:a.IDs,Text:"A"})
+	private.Handle(ctx,Message{Private:true,Chat:"b@lid",ID:"answer-B",SenderIDs:b.IDs,Text:DuellumCommand+" b"})
 	game.Tick(ctx)
 	if len(s.messages)!=3||!strings.Contains(s.messages[2],"Alice: A · Bob: B"){t.Fatalf("private answer dispatch failed: %v",s.messages)}
+	private.Handle(ctx,Message{Private:true,Chat:"a@lid",ID:"answer-A",SenderIDs:a.IDs,Text:"A"})
+	private.Handle(ctx,Message{Private:true,Chat:"a@lid",ID:"new-A",SenderIDs:a.IDs,Text:"C",DuelRound:"stale-round"})
+	private.Handle(ctx,Message{Private:true,Chat:"a@lid",ID:"new-A2",SenderIDs:a.IDs,Text:"D"})
+	private.Handle(ctx,Message{Private:true,Chat:"b@lid",ID:"new-B",SenderIDs:b.IDs,Text:"E"})
+	game.Tick(ctx)
+	if len(s.messages)!=4||!strings.Contains(s.messages[3],"Alice: D · Bob: E"){t.Fatalf("stale or duplicate private answer was counted: %v",s.messages)}
 }

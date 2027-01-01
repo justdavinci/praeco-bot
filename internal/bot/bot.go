@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/justdavinci/praeco-bot/internal/anagram"
+	"github.com/justdavinci/praeco-bot/internal/calculus"
 	"github.com/justdavinci/praeco-bot/internal/duellum"
 	"github.com/justdavinci/praeco-bot/internal/fabula"
 	"github.com/justdavinci/praeco-bot/internal/governance"
@@ -74,6 +75,7 @@ type Handler struct {
 	Liturgy            *liturgy.Service
 	Provocation        *provocation.Game
 	Anagram            *anagram.Game
+	Calculus           *calculus.Game
 	Fabula             *fabula.Game
 	Duellum            *duellum.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
@@ -120,8 +122,9 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	cmd, args := Command(m.Text)
 	anagramAnswer := h.acceptsAnagramReply(m.QuoteID, m.Text)
+	calculusAnswer := h.acceptsCalculusReply(m.QuoteID, m.Text)
 	fabulaAnswer := h.acceptsFabulaReply(m.QuoteID, m.Text)
-	answer := fabulaAnswer || anagramAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
+	answer := fabulaAnswer || anagramAnswer || calculusAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
 	if h.RedirectChallenges && answer {
 		return
 	}
@@ -129,7 +132,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if answer {
-		if !fabulaAnswer && !anagramAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
+		if !fabulaAnswer && !anagramAnswer && !calculusAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
 			return
 		}
 	} else if !Known(cmd) {
@@ -168,6 +171,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		}
 		if anagramAnswer {
 			h.Anagram.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
+			return
+		}
+		if calculusAnswer {
+			h.Calculus.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
 			return
 		}
 		if _, err := h.Provocation.RecordAnswerAt(ctx, m.QuoteID, m.Text, actor.IDs, name, m.ReceivedAt); err != nil {
@@ -224,6 +231,8 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleDuellum(ctx, args, event, name, m, actor, ps, reply)
 	case FabulaCommand:
 		h.handleFabula(ctx, args, actor, name, ps, reply)
+	case CalculusCommand:
+		h.handleCalculus(ctx, args, actor, ps, reply)
 	case AnagramCommand:
 		h.handleAnagram(ctx, args, actor, ps, reply)
 	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:

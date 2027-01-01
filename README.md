@@ -414,6 +414,25 @@ running session. Anagramma rounds and word rotation are in memory and reset on
 restart. When configured, the dedicated Certamen group hosts the game. Messages
 use the existing WhatsApp safety, typing and delivery queue.
 
+### Calculus — mental arithmetic
+
+- `!$calc` or `!$calc medio` — moderate mental arithmetic (e.g. 17 × 6).
+- `!$calc facil` — simple operations (e.g. 36 + 14).
+- `!$calc dificil` — harder mental arithmetic (e.g. (18 × 7) + 36).
+- `!$calc solutio` — reveal and close the round; requester, group administrator or verified monarch only.
+- `!$calc ajuda` — instructions.
+
+Problems are randomly generated using bounded integers: addition, subtraction,
+multiplication, exact division and, on hard difficulty, two-step expressions.
+Members reply to the exact challenge message with only the integer result.
+The first correct reply wins; incorrect replies are silent. The result is
+revealed after one minute if no member wins. The game records the winner's
+response time in the victory message, but does not alter the curiosity ranking
+or profile. One Calculus round can be active at a time, independently of other
+games. Active rounds are in memory and reset on restart. The existing Certamen
+routing, command help, shared safety/typing and delivery queue apply; no
+extra credentials, database, configuration or external API are needed.
+
 ### Fabula — collaborative storytelling
 
 - `!$fabula [medieval|absurda|humoristica|filosofica]` — open a story, with a random style if omitted.
@@ -488,7 +507,7 @@ challenge cannot be moved between chats and is discarded at route change, but al
 completed scores, aliases and question rotation remain in the original namespace.
 When the Certamen JID is unset, legacy single-group operation remains available.
 
-Only Certamen receives questions, solutions, quoted quiz or anagram answers, and Fabula stories. The main group
+Only Certamen receives questions, solutions, quoted quiz, anagram or Calculus answers, and Fabula stories. The main group
 keeps moderation, governance, scripture, notices and calendar functions. Both
 groups can query profiles, honorary distinctions and the same leaderboard of
 verified current Certamen participants. The Certamen help lists only game commands;

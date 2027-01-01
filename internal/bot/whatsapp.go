@@ -431,7 +431,7 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			}
 			cmd, _ := Command(text)
 			answer := e.Info.IsGroup && quoteID != "" && provocation.Letter(text) != ""
-			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil && (handler.acceptsAnagramReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text)) {
+			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil && (handler.acceptsAnagramReply(quoteID, text) || handler.acceptsCalculusReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text)) {
 				answer = true
 			}
 			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && duelRound == "" && !PrivateKnown(cmd) && !controlKnown(cmd)) {

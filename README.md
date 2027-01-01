@@ -381,6 +381,7 @@ No AI API is called; new exercises are loaded directly from the private reposito
 - `!$solutio` (alias `!$resolutio`) — reveal the answer and close the challenge. Only the original requester
   (verified account aliases), a WhatsApp group administrator, or the current verified
   monarch can reveal early.
+- `!scur` — close only a curiosity round, using the same permissions and scoring workflow.
 - `!$persona` — view your profile and completed curiosity scores.
 - `!$persona @member` — view another current group member's profile using a real mention.
 - `!$classificatio` or `!$cur ranking` — general curiosity leaderboard.
@@ -421,7 +422,7 @@ use the existing WhatsApp safety, typing and delivery queue.
 - `!$calc seq [facil|medio|dificil]` — find the next number in a generated sequence.
 - `!$calc enigma [facil|medio|dificil]` — original, parameterized mathematical word problems.
 - `!$calc facil` / `!$calc dificil` — arithmetic difficulty (all modes default to medium).
-- `!$calc solutio` (or `!$calc resolutio`) — close early; requester, group administrator or verified monarch only.
+- `!scalc` (or `!$calc solutio`, `!$calc resolutio`) — close early; requester, group administrator or verified monarch only.
 - `!$calc ajuda` — instructions.
 
 One round remains open for one minute even after a correct answer. Members

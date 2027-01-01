@@ -8,9 +8,12 @@ import (
 	"github.com/justdavinci/praeco-bot/internal/calculus"
 )
 
-const CalculusCommand = "!$calc"
+const (
+	CalculusCommand         = "!$calc"
+	CalculusSolutionCommand = "!scalc"
+)
 
-const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Aritmética (nível médio).\n*!$calc frac* — Frações.\n*!$calc seq* — Sequências numéricas.\n*!$calc enigma* — Enigmas matemáticos.\n\nAcrescente *facil*, *medio* ou *dificil* a qualquer modalidade (ex.: !$calc frac dificil).\n*!$calc solutio* — Encerrar e mostrar resultados (solicitante, administrador ou Monarca).\n\nResponda citando a mensagem com apenas o resultado numérico; a primeira resposta válida por membro conta. A rodada dura 1 minuto e revela todos os acertos, erros e tempos ao final."
+const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Aritmética (nível médio).\n*!$calc frac* — Frações.\n*!$calc seq* — Sequências numéricas.\n*!$calc enigma* — Enigmas matemáticos.\n\nAcrescente *facil*, *medio* ou *dificil* a qualquer modalidade (ex.: !$calc frac dificil).\n*!scalc* ou *!$calc solutio* — Encerrar e mostrar resultados (solicitante, administrador ou Monarca).\n\nResponda citando a mensagem com apenas o resultado numérico; a primeira resposta válida por membro conta. A rodada dura 1 minuto e revela todos os acertos, erros e tempos ao final."
 
 func (h *Handler) acceptsCalculusReply(quote, text string, received time.Time) bool {
 	return !h.RedirectChallenges && h.Calculus != nil && h.Calculus.AcceptsReply(quote, text, received)

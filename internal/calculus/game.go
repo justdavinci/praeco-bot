@@ -104,7 +104,7 @@ func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owner
 	} else if mode == Riddles {
 		label = "Enigma"
 	}
-	prompt := fmt.Sprintf("🧮 *CERTAMEN — CALCULUS*\n\n*Modalidade:* %s\n*Dificuldade:* %s\n*%s:* %s\n\n%s\nApenas a primeira resposta válida de cada membro conta. Os resultados e tempos serão revelados no final.\n⏳ Tempo: 1 minuto.", mode, level, label, p.expression, instruction)
+	prompt := fmt.Sprintf("🧮 *CERTAMEN — CALCULUS*\n\n*Modalidade:* %s\n*Dificuldade:* %s\n*%s:* %s\n\n%s\nApenas a primeira resposta válida de cada membro conta. Os resultados e tempos serão revelados no final. O solicitante, um administrador ou o Monarca pode encerrar com *!scalc*.\n⏳ Tempo: 1 minuto.", mode, level, label, p.expression, instruction)
 	err := g.sender.Send(ctx, prompt, r.promptID)
 
 	g.mu.Lock()

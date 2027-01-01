@@ -9,6 +9,7 @@ import (
 const (
 	ProvocationCommand       = "!$provocatio"
 	CurCommand               = "!$cur"
+	CurSolutionCommand       = "!scur"
 	SolutionCommand          = "!$solutio"
 	ResolutionCommand        = "!$resolutio"
 	ProvocationStatusCommand = "!$provocatio-status"
@@ -48,7 +49,7 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 		} else {
 			msg = h.Provocation.Status(ctx)
 		}
-	case SolutionCommand, ResolutionCommand:
+	case SolutionCommand, ResolutionCommand, CurSolutionCommand:
 		if args != "" {
 			msg = "Uso: " + cmd
 			break
@@ -61,7 +62,11 @@ func (h *Handler) handleProvocation(ctx context.Context, cmd, args string, actor
 				privileged = ok && monarch.Primary != "" && monarch.Primary == actor.Primary
 			}
 		}
-		msg = h.Provocation.Solve(ctx, actor.IDs, privileged)
+		if cmd == CurSolutionCommand {
+			msg = h.Provocation.SolveCuriosity(ctx, actor.IDs, privileged)
+		} else {
+			msg = h.Provocation.Solve(ctx, actor.IDs, privileged)
+		}
 	}
 	if msg != "" {
 		reply(msg, "")

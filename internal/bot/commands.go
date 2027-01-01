@@ -43,6 +43,8 @@ var groupCommands = []groupCommand{
 	{DuellumCommand, "[@membro disciplina|ajuda]", "Duelo intelectual individual e ranking Elo.", certamenCommands},
 	{SolutionCommand, "", "Revelar solução (solicitante, administrador ou Monarca).", certamenCommands},
 	{ResolutionCommand, "", "Atalho para !$solutio.", certamenCommands},
+	{CurSolutionCommand, "", "Encerrar somente as curiosidades.", certamenCommands},
+	{CalculusSolutionCommand, "", "Encerrar o Calculus e mostrar os resultados.", certamenCommands},
 	{ProvocationStatusCommand, "", "Consultar desafio ativo.", certamenCommands},
 	{ProfileCommand, "[@membro]", "Consultar perfil e desempenho.", certamenCommands},
 	{RankingCommand, "[período] [área]", "Ranking histórico, semanal ou mensal.", certamenCommands},

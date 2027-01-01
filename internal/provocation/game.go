@@ -209,7 +209,11 @@ func (g *Game) prompt(a *active) string {
 	if q.Discipline == "curiositates" && q.Category != "" {
 		discipline += "\n*Área:* " + CategoryLabel(q.Category)
 	}
-	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar *!$solutio*.", q.ID, discipline, q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions)
+	solveCommand := "*!$solutio*"
+	if q.Discipline == "curiositates" {
+		solveCommand = "*!scur* ou *!$solutio*"
+	}
+	return fmt.Sprintf("⚔️ *PROVOCATIO — %s*\n\n*Disciplina:* %s\n*Dificuldade:* %s\n\n%s\n\nSolicitado por: %s\nPrazo: %s.\n\n%s O solicitante, um administrador ou o Monarca pode usar %s.", q.ID, discipline, q.DifficultyLabel(), q.Prompt, a.Name, deadlineLabel(a.Minutes), instructions, solveCommand)
 }
 func (g *Game) solution(ctx context.Context, a *active) (string, error) {
 	q := a.Question
@@ -416,12 +420,25 @@ func (g *Game) Status(ctx context.Context) string {
 	return g.status(a)
 }
 func (g *Game) Solve(ctx context.Context, ids []string, privileged bool) string {
+	return g.solve(ctx, ids, privileged, false)
+}
+
+// SolveCuriosity closes only a curiosity round, checking its discipline
+// under the same mutex as the existing resolution and scoring workflow.
+func (g *Game) SolveCuriosity(ctx context.Context, ids []string, privileged bool) string {
+	return g.solve(ctx, ids, privileged, true)
+}
+
+func (g *Game) solve(ctx context.Context, ids []string, privileged, curiositiesOnly bool) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	a, e := g.get(ctx)
 	if e != nil {
 		g.log(e)
 		return "Não foi possível consultar os desafios."
+	}
+	if curiositiesOnly && (a == nil || a.Question.Discipline != "curiositates") {
+		return "Não há uma rodada de curiosidades em andamento."
 	}
 	if a == nil {
 		return g.status(a)

@@ -234,9 +234,15 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleFabula(ctx, args, actor, name, ps, reply)
 	case CalculusCommand:
 		h.handleCalculus(ctx, args, actor, ps, reply)
+	case CalculusSolutionCommand:
+		if args != "" {
+			reply("Uso: "+CalculusSolutionCommand, "")
+			return
+		}
+		h.handleCalculus(ctx, "solutio", actor, ps, reply)
 	case AnagramCommand:
 		h.handleAnagram(ctx, args, actor, ps, reply)
-	case ProvocationCommand, CurCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
+	case ProvocationCommand, CurCommand, CurSolutionCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand:
 		if h.RedirectChallenges {
 			sub, rest := Command(args)
 			if cmd == CurCommand && (sub == "ranking" || sub == "classificatio") {

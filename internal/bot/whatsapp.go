@@ -148,6 +148,22 @@ func (w *WhatsApp) NewID() string { return string(w.Client.GenerateMessageID()) 
 func (w *WhatsApp) Send(ctx context.Context, text, id string) error {
 	return w.send(ctx, w.Group, text, id, nil)
 }
+// SendTimed reports the acknowledgement time, before SQLite delivery
+// bookkeeping and composing-presence cleanup. A buffered notification is
+// safe even if the originating context expires while the queue is working.
+func (w *WhatsApp) SendTimed(ctx context.Context,text,id string) (time.Time,error) {
+	ack:=make(chan time.Time,1)
+	err:=w.enqueueDelivery(ctx,w.Group,id,false,func(c context.Context) error {
+		err:=w.sendDirect(c,w.Group,text,id,nil)
+		if err==nil {ack<-time.Now()}
+		return err
+	})
+	select {
+	case sentAt:=<-ack: return sentAt,err
+	default: return time.Time{},err
+	}
+}
+
 func (w *WhatsApp) Reply(ctx context.Context, text, mention string) error {
 	var ms []string
 	if mention != "" {
@@ -437,6 +453,7 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			var calculusDone func()
 			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil {
 				calculusDone = handler.reserveCalculusReply(quoteID, text, receivedAt)
+				if calculusDone==nil {calculusDone=handler.reserveAenigmaReply(quoteID,text,receivedAt)}
 				if calculusDone != nil || handler.acceptsAnagramReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text) {
 					answer = true
 				}

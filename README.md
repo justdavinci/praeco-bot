@@ -461,6 +461,37 @@ Honors reward cumulative correct/rapid/hard answers, best correct streak,
 and mastery across all modalities. Only newly completed rounds are scored. Certamen
 routing, command help, safety, typing and delivery settings remain in effect.
 
+### Aenigma — logic and reasoning
+
+- `!$enig` — a random multiple-choice riddle.
+- `!$enig logica|verdade|silogismos|parentesco|atencao` — select a category.
+- Add `facil`, `medio` or `dificil` to filter by difficulty (some categories do not yet contain every level).
+- `!senig` — close only Aenigma (requester, administrator, or verified monarch).
+- `!$enig perfil`, `!$enig ranking`, `!$enig conquistas`, `!$enig ajuda`.
+
+The embedded, editable public bank `internal/calculus/aenigma.json` contains 50
+questions (10 in each of five categories), four answer options and an explanation
+per question. Correct option indices are zero-based; choices are randomly
+permuted at runtime without changing the correct answer. Eligible questions are
+rotated without repeats until the selected pool is exhausted (in-memory).
+The entire game works locally without an AI API.
+
+Reply to the exact prompt with A, B, C or D. Only the first valid answer per
+verified member counts. The answer windows are 60s for deduction and
+truth-tellers, 45s for syllogisms, 30s for kinship and 20s for attention.
+Correct answers earn 60/100/150 points by difficulty plus a linear speed bonus
+up to half the base, normalized to the category's answer window. Wrong answers
+lose 15/25/37 points. No answer is neutral. Achievements, profile and leaderboard
+are separate from Calculus, Curiositates and Duellum, even though the timed
+round engine and SQLite schema are reused with an isolated scope.
+
+Calculus and Aenigma use the acknowledged prompt-send time when available.
+The deadline cuts off new answers, but on-time queued answers may be verified
+for up to 20 seconds after closure. Results are graded atomically, and result
+messages retry with stable IDs. The next same-game round waits for its previous
+result to be delivered, avoiding interleaving and duplicate awards. Open rounds
+are lost on restart; completed scores persist in the data volume.
+
 ### Fabula — collaborative storytelling
 
 - `!$fabula [medieval|absurda|humoristica|filosofica]` — open a story, with a random style if omitted.

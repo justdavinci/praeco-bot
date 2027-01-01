@@ -38,7 +38,7 @@ type Message struct {
 	QuoteID         string
 	DuelRound       string // bound at event intake; never supplied by the user
 	ReceivedAt      time.Time
-	calculusDone    func() // releases the in-flight numeric answer reservation
+	calculusDone    func() // releases the in-flight timed answer reservation
 	Chat            string
 	Private         bool
 	SenderIDs       []string
@@ -77,6 +77,7 @@ type Handler struct {
 	Provocation        *provocation.Game
 	Anagram            *anagram.Game
 	Calculus           *calculus.Game
+	Aenigma            *calculus.Game
 	Fabula             *fabula.Game
 	Duellum            *duellum.Game
 	CertamenOnly       bool     // this handler is the dedicated challenge group
@@ -124,8 +125,9 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	cmd, args := Command(m.Text)
 	anagramAnswer := h.acceptsAnagramReply(m.QuoteID, m.Text)
 	calculusAnswer := h.acceptsCalculusReply(m.QuoteID, m.Text, m.ReceivedAt)
+	aenigmaAnswer := h.acceptsAenigmaReply(m.QuoteID,m.Text,m.ReceivedAt)
 	fabulaAnswer := h.acceptsFabulaReply(m.QuoteID, m.Text)
-	answer := fabulaAnswer || anagramAnswer || calculusAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
+	answer := fabulaAnswer || anagramAnswer || calculusAnswer || aenigmaAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
 	if h.RedirectChallenges && answer {
 		return
 	}
@@ -133,7 +135,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		return
 	}
 	if answer {
-		if !fabulaAnswer && !anagramAnswer && !calculusAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
+		if !fabulaAnswer && !anagramAnswer && !calculusAnswer && !aenigmaAnswer && (h.Provocation == nil || !h.Provocation.AcceptsReply(ctx, m.QuoteID)) {
 			return
 		}
 	} else if !Known(cmd) {
@@ -172,6 +174,10 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		}
 		if anagramAnswer {
 			h.Anagram.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
+			return
+		}
+		if aenigmaAnswer {
+			h.Aenigma.Answer(m.QuoteID,m.Text,ledger.Clean(name,80),actor.IDs,m.ReceivedAt)
 			return
 		}
 		if calculusAnswer {
@@ -232,6 +238,11 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 		h.handleDuellum(ctx, args, event, name, m, actor, ps, reply)
 	case FabulaCommand:
 		h.handleFabula(ctx, args, actor, name, ps, reply)
+	case AenigmaCommand:
+		h.handleAenigma(ctx,args,actor,ps,reply)
+	case AenigmaSolutionCommand:
+		if args!="" {reply("Uso: "+AenigmaSolutionCommand,"");return}
+		h.handleAenigma(ctx,"solutio",actor,ps,reply)
 	case CalculusCommand:
 		h.handleCalculus(ctx, args, actor, ps, reply)
 	case CalculusSolutionCommand:

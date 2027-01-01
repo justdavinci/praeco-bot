@@ -14,6 +14,7 @@ import (
 type Store struct {
 	DB *sql.DB
 	Scope string
+	Aenigma bool
 }
 
 type Player struct {
@@ -128,7 +129,7 @@ func (s Store) record(ctx context.Context,r *round) ([]submission,error) {
 			if err!=nil{return nil,err}
 			after,err:=s.readStats(ctx,tx,m)
 			if err!=nil{return nil,err}
-			for _,h:=range honors {if !h.earned(before)&&h.earned(after){a.unlocked=append(a.unlocked,h.title)}}
+			for _,h:=range honorsFor(s.Aenigma) {if !h.earned(before)&&h.earned(after){a.unlocked=append(a.unlocked,h.title)}}
 		}
 		out=append(out,a)
 	}
@@ -180,7 +181,7 @@ func (s Store) Ranking(ctx context.Context,players []Player) (string,error) {
 		return a.Name<b.Name
 	})
 	var b strings.Builder
-	b.WriteString("🏆 *CALCULUS — CLASSIFICATIO*")
+	if s.Aenigma {b.WriteString("🏆 *AENIGMA — CLASSIFICATIO*")} else {b.WriteString("🏆 *CALCULUS — CLASSIFICATIO*")}
 	if len(ranked)==0{return b.String()+"\n\nAinda não há resultados.",nil}
 	for i,st:=range ranked[:min(10,len(ranked))]{
 		fmt.Fprintf(&b,"\n%d. %s — %d pts | %d ✅ %d ❌",i+1,st.Name,st.Points,st.Correct,st.Wrong)

@@ -15,6 +15,7 @@ func basePoints(level Difficulty) int {
 }
 
 func speedTarget(mode Mode, level Difficulty) time.Duration {
+	if aenigmaMode(mode) {return aenigmaDuration(mode)}
 	i := 1
 	if level == Easy { i = 0 } else if level == Hard { i = 2 }
 	targets := [3]int{15,25,40}
@@ -79,9 +80,32 @@ var honors = []honor{
 	}},
 }
 
-func titles(s Stats) []string {
+var aenigmaHonors = []honor{
+	{"Tiro Aenigmatum","1 acerto",func(s Stats)bool{return s.Correct>=1}},
+	{"Solutor","10 acertos",func(s Stats)bool{return s.Correct>=10}},
+	{"Scrutator","50 acertos",func(s Stats)bool{return s.Correct>=50}},
+	{"Magister Aenigmatum","150 acertos",func(s Stats)bool{return s.Correct>=150}},
+	{"Sagax","5 acertos rápidos",func(s Stats)bool{return s.Rapid>=5}},
+	{"Fulmen Mentis","25 acertos rápidos",func(s Stats)bool{return s.Rapid>=25}},
+	{"Constans Aenigmatum","10 acertos consecutivos",func(s Stats)bool{return s.BestStreak>=10}},
+	{"Exactus Aenigmatum","25 acertos consecutivos",func(s Stats)bool{return s.BestStreak>=25}},
+	{"Ingeniosus Aenigmatum","20 acertos no difícil",func(s Stats)bool{return s.HardCorrect>=20}},
+	{"Versatilis Aenigmatum","5 acertos em cada categoria",func(s Stats)bool{
+		for _,m:=range aenigmaCategories {if s.ByMode[m]<5{return false}}
+		return true
+	}},
+}
+
+func honorsFor(aenigma bool) []honor {
+	if aenigma{return aenigmaHonors}
+	return honors
+}
+
+func titles(s Stats) []string {return titlesFor(s,false)}
+
+func titlesFor(s Stats,aenigma bool) []string {
 	var out []string
-	for _,h := range honors { if h.earned(s) {out=append(out,h.title)} }
+	for _,h := range honorsFor(aenigma) { if h.earned(s) {out=append(out,h.title)} }
 	return out
 }
 
@@ -103,5 +127,30 @@ func HonorsText() string {
 	b.WriteString("🏅 *CALCULUS — HONORES*\n\n*Pontos por acerto:* fácil +60, médio +100, difícil +150.\n*Erro:* perde 1/4 da base (15, 25 ou 37).\n*Velocidade:* até +50% da base, decrescendo conforme o tempo. Sem resposta, não ganha nem perde pontos; não interrompe a sequência.\n\n*Tempo de referência para o bônus (fácil/médio/difícil):*\n• Aritmética: 15/25/40s\n• Frações e sequências: 20/30/45s\n• Enigmas: 30/45/60s\nUm acerto é rápido quando ocorre até metade do tempo de referência.\n\n*Conquistas:*")
 	for _,h:=range honors {fmt.Fprintf(&b,"\n• *%s* — %s.",h.title,h.condition)}
 	b.WriteString("\n\nA classificação é própria do Calculus e não altera os pontos das curiosidades.")
+	return b.String()
+}
+
+func (s Stats) AenigmaProfile() string {
+	total:=s.Correct+s.Wrong
+	accuracy,average,best:="—","—","—"
+	if total>0 {accuracy=fmt.Sprintf("%.1f%%",100*float64(s.Correct)/float64(total))}
+	if s.Correct>0 {
+		average=formatTime(time.Duration(s.CorrectMillis/int64(s.Correct))*time.Millisecond)
+		best=formatTime(time.Duration(s.BestMillis)*time.Millisecond)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b,"🧩 *AENIGMA — PERSONA*\n\n*%s*\nPontos: %d\nAcertos: %d | Erros: %d\nAproveitamento: %s\nTempo médio dos acertos: %s\nMelhor tempo: %s\nAcertos rápidos: %d\nSequência atual / recorde: %d / %d\nAcertos difíceis: %d\n\n*Acertos por categoria*",s.Name,s.Points,s.Correct,s.Wrong,accuracy,average,best,s.Rapid,s.Streak,s.BestStreak,s.HardCorrect)
+	for _,m:=range aenigmaCategories {fmt.Fprintf(&b,"\n%s: %d",m,s.ByMode[m])}
+	t:=strings.Join(titlesFor(s,true)," · ")
+	if t==""{t="Nenhuma por enquanto"}
+	fmt.Fprintf(&b,"\n\n🏅 *Conquistas*\n%s",t)
+	return b.String()
+}
+
+func AenigmaHonorsText() string {
+	var b strings.Builder
+	b.WriteString("🏅 *AENIGMA — HONORES*\n\n*Pontos por acerto:* fácil +60, médio +100, difícil +150.\n*Erro:* −15, −25 ou −37 conforme a dificuldade.\n*Velocidade:* até +50% da base, decrescendo conforme o prazo da categoria. Acerto rápido: até metade do prazo. Sem resposta não perde pontos nem a sequência.\n\n*Conquistas:*")
+	for _,h:=range aenigmaHonors {fmt.Fprintf(&b,"\n• *%s* — %s.",h.title,h.condition)}
+	b.WriteString("\n\nClassificação independente das curiosidades, Calculus e Duellum.")
 	return b.String()
 }

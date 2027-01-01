@@ -8,7 +8,7 @@ import (
 
 func TestActionesCommandCoverage(t *testing.T) {
 	mainOnly := []string{HierarchyCommand, ListCommand, CalendarCommand, AgendaCommand, NextCommand, ScriptureCommand, VerbumCommand, LiturgyCommand, WarnCommand, RevokeCommand}
-	common := []string{HelpCommand, ProvocationCommand, CurCommand, CurSolutionCommand, AnagramCommand, CalculusCommand, CalculusSolutionCommand, FabulaCommand, DuellumCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand, ProfileCommand, RankingCommand, HonorsCommand, VictorCommand, PodiumCommand, PortraitCommand}
+	common := []string{HelpCommand, ProvocationCommand, CurCommand, CurSolutionCommand, AnagramCommand, CalculusCommand, CalculusSolutionCommand, AenigmaCommand,AenigmaSolutionCommand,FabulaCommand, DuellumCommand, SolutionCommand, ResolutionCommand, ProvocationStatusCommand, ProfileCommand, RankingCommand, HonorsCommand, VictorCommand, PodiumCommand, PortraitCommand}
 	hidden := []string{AppointCommand, RemoveRoleCommand, FormalizeRoleCommand, RenewRoleCommand, NoticeCommand, ScheduleCommand, NoticeListCommand, CancelCommand, RescheduleCommand, IdentityCommand, PrivateHelpCommand, "!$siste", "!$resume", "!$status"}
 
 	seen := map[string]bool{}

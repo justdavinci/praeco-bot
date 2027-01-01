@@ -23,6 +23,12 @@ type Sender interface {
 	Send(context.Context, string, string) error
 }
 
+// Optional transport hook returns the instant WhatsApp acknowledged a prompt,
+// instead of the later instant when presence cleanup and bookkeeping finish.
+type timedSender interface {
+	SendTimed(context.Context, string, string) (time.Time,error)
+}
+
 type submission struct {
 	name, text string
 	correct    bool
@@ -40,9 +46,12 @@ type outbound struct {
 
 type round struct {
 	problem           problem
+	options []string
+	questionID string
 	mode Mode
 	level Difficulty
 	closed, expired, scored bool
+	manual bool // requested early cutoff, still drains already received answers
 	promptID          string
 	owners            []string
 	started, deadline time.Time
@@ -63,6 +72,9 @@ type Game struct {
 	mu     sync.Mutex
 	active *round
 	last   string
+	bank []question
+	asked map[string]bool
+	lastQuestion string
 }
 
 func New(sender Sender) *Game {
@@ -75,30 +87,55 @@ func (g *Game) Start(ctx context.Context, level Difficulty, owners []string) str
 }
 
 func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owners []string) string {
-	if level != Easy && level != Medium && level != Hard {
-		return "Use !$calc facil, !$calc medio ou !$calc dificil."
+	if g.bank != nil {
+		if (level != "" && level != Easy && level != Medium && level != Hard) ||
+			(mode != "" && !aenigmaMode(mode)) {
+			return "Use !$enig ajuda para consultar categorias e dificuldades."
+		}
+	} else {
+		if level != Easy && level != Medium && level != Hard {
+			return "Use !$calc facil, !$calc medio ou !$calc dificil."
+		}
+		if mode != Arithmetic && mode != Fractions && mode != Sequences && mode != Riddles {
+			return "Modalidade indisponível. Use !$calc ajuda."
+		}
 	}
-	if mode != Arithmetic && mode != Fractions && mode != Sequences && mode != Riddles {
-		return "Modalidade indisponível. Use !$calc ajuda."
-	}
-	g.Tick(ctx)
+	// The background ticker handles closed rounds. Do not synchronously
+	// flush an older result from a new start command.
 	g.mu.Lock()
 	if r := g.active; r != nil {
-		message := "⏳ Já existe um Calculus em andamento. Aguarde o término da rodada."
-		if !r.closed && !r.deadline.IsZero() {
-			if remaining := r.deadline.Sub(g.now()).Round(time.Second); remaining > 0 {
-				message = fmt.Sprintf("⏳ Já existe um Calculus em andamento. Restam %s.", remaining)
-			}
+		var message string
+		switch {
+		case r.started.IsZero():
+			message = fmt.Sprintf("⏳ O %s está sendo enviado. Aguarde o desafio.",g.label())
+		case r.closed || !g.now().Before(r.deadline):
+			message = fmt.Sprintf("⏳ O %s anterior terminou; aguarde a publicação do resultado.",g.label())
+		default:
+			remaining := r.deadline.Sub(g.now()).Round(time.Second)
+			message = fmt.Sprintf("⏳ Já existe um %s em andamento. Restam %s.",g.label(),remaining)
 		}
 		g.mu.Unlock()
 		return message
 	}
-
-	p := generateProblem(mode, level)
-	for p.expression == g.last {
+	var p problem
+	var options []string
+	var questionID string
+	if g.bank != nil {
+		q,ok:=g.chooseQuestion(mode,level)
+		if !ok {
+			g.mu.Unlock()
+			return "Não há questões nessa combinação de categoria e dificuldade. Use !$enig sem o filtro de dificuldade."
+		}
+		p,options=shuffledQuestion(q)
+		mode,level,questionID=questionMode(q.Category),questionLevel(q.Difficulty),q.ID
+	} else {
 		p = generateProblem(mode, level)
+		// A bounded redraw prevents a defective generator from hanging a start.
+		for i:=0; p.expression == g.last && i<20; i++ {
+			p = generateProblem(mode, level)
+		}
 	}
-	r := &round{problem: p, mode: mode, level: level, promptID: g.sender.NewID(), owners: append([]string(nil), owners...), answered: make(map[string]bool), sending: true}
+	r := &round{problem: p, options: options, questionID: questionID, mode: mode, level: level, promptID: g.sender.NewID(), owners: append([]string(nil), owners...), answered: make(map[string]bool), sending: true}
 	g.active = r
 	g.mu.Unlock()
 
@@ -114,17 +151,34 @@ func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owner
 		instruction = "Responda citando esta mensagem com um número ou fração exata, sem unidades."
 	}
 	prompt := fmt.Sprintf("🧮 *CERTAMEN — CALCULUS*\n\n*Modalidade:* %s\n*Dificuldade:* %s\n*%s:* %s\n\n%s\nApenas a primeira resposta válida de cada membro conta. Os resultados e tempos serão revelados no final. O solicitante, um administrador ou o Monarca pode encerrar com *!scalc*.\n⏳ Tempo: 1 minuto.", mode, level, label, p.expression, instruction)
-	err := g.sender.Send(ctx, prompt, r.promptID)
+	duration:=Duration
+	if len(r.options)>0 {
+		prompt=aenigmaPrompt(r)
+		duration=aenigmaDuration(r.mode)
+	}
+	var sentAt time.Time
+	var err error
+	if sender,ok:=g.sender.(timedSender);ok {
+		sentAt,err=sender.SendTimed(ctx,prompt,r.promptID)
+	} else {
+		err=g.sender.Send(ctx,prompt,r.promptID)
+	}
+	// The transport can confirm the send even if subsequent bookkeeping
+	// failed. Do not orphan a visible prompt when that happens.
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if err != nil {
+	if err != nil && sentAt.IsZero() {
 		g.active = nil
-		return "Não foi possível enviar o Calculus. Tente novamente mais tarde."
+		return fmt.Sprintf("Não foi possível enviar o %s. Tente novamente mais tarde.",g.label())
 	}
+	if err!=nil && g.Logf!=nil {g.Logf("%s prompt confirmed with delivery bookkeeping error: %v",strings.ToLower(g.label()),err)}
 	g.last = p.expression
-	r.started = g.now()
-	r.deadline = r.started.Add(Duration)
+	if questionID!="" {g.asked[questionID]=true;g.lastQuestion=questionID}
+	now:=g.now()
+	if sentAt.IsZero() || sentAt.After(now){sentAt=now}
+	r.started = sentAt
+	r.deadline = r.started.Add(duration)
 	r.sending = false
 	return ""
 }
@@ -139,7 +193,7 @@ func (g *Game) openForReply(r *round, quote string, received time.Time) bool {
 }
 
 func (g *Game) AcceptsReply(quote, text string, received time.Time) bool {
-	if _, ok := parseAnswer(text); !ok {
+	if _, ok := g.parse(text); !ok {
 		return false
 	}
 	g.mu.Lock()
@@ -150,7 +204,7 @@ func (g *Game) AcceptsReply(quote, text string, received time.Time) bool {
 // ReserveReply tracks an eligible inbound event while it waits in the bot
 // queue. The caller must release on processing, rejection, or enqueue failure.
 func (g *Game) ReserveReply(quote, text string, received time.Time) func() {
-	if _, ok := parseAnswer(text); !ok {
+	if _, ok := g.parse(text); !ok {
 		return nil
 	}
 	g.mu.Lock()
@@ -174,7 +228,7 @@ func (g *Game) ReserveReply(quote, text string, received time.Time) func() {
 // Answer is silent for both right and wrong answers; only the first valid
 // numeric reply from a verified member can be recorded in this round.
 func (g *Game) Answer(quote, text, name string, ids []string, received time.Time) bool {
-	answer, ok := parseAnswer(text)
+	answer, ok := g.parse(text)
 	if !ok {
 		return false
 	}
@@ -211,6 +265,7 @@ func (g *Game) Answer(quote, text, name string, ids []string, received time.Time
 	if strings.TrimSpace(name) == "" {
 		name = "Membro"
 	}
+	if g.bank!=nil { text=strings.ToUpper(strings.TrimSpace(text)) }
 	r.answers = append(r.answers, submission{
 		name: cleanName(name), text: strings.Join(strings.Fields(text), " "),
 		correct: answer.Cmp(r.problem.answer) == 0, elapsed: elapsed, received: received,
@@ -224,7 +279,7 @@ func (g *Game) Solve(ctx context.Context, ids []string, privileged bool) string 
 	r := g.active
 	if r == nil {
 		g.mu.Unlock()
-		return "Não há um Calculus em andamento."
+		return fmt.Sprintf("Não há um %s em andamento.",g.label())
 	}
 	for _, id := range ids {
 		for _, owner := range r.owners {
@@ -235,13 +290,21 @@ func (g *Game) Solve(ctx context.Context, ids []string, privileged bool) string 
 	}
 	if !privileged {
 		g.mu.Unlock()
-		return "🔒 Somente quem iniciou o Calculus, um administrador ou o Monarca pode revelar a solução."
+		return fmt.Sprintf("🔒 Somente quem iniciou o %s, um administrador ou o Monarca pode revelar a solução.",g.label())
 	}
-	if r.started.IsZero() || r.closed {
+	if r.started.IsZero() {
 		g.mu.Unlock()
-		return "⏳ Aguarde o envio da mensagem da rodada."
+		return "⏳ Aguarde o envio do desafio."
 	}
-	r.closed, r.expired = true, !g.now().Before(r.deadline)
+	if r.closed || r.manual {
+		g.mu.Unlock()
+		return "⏳ A rodada terminou; aguarde a publicação dos resultados."
+	}
+	// An early solve shortens the answer window but, like natural expiry,
+	// lets reserved, on-time events finish verification before scoring.
+	if now:=g.now();now.Before(r.deadline) {
+		r.deadline,r.manual=now,true
+	}
 	g.mu.Unlock()
 	g.Tick(ctx)
 	return ""
@@ -252,12 +315,12 @@ func formatTime(elapsed time.Duration) string {
 }
 
 func renderResults(r *round, expired bool) string {
-	title := "📜 *CALCULUS — SOLUTIO*"
+	title := fmt.Sprintf("📜 *%s — SOLUTIO*",r.label())
 	if expired {
-		title = "⌛ *CALCULUS — TEMPUS EXPLETUM*"
+		title = fmt.Sprintf("⌛ *%s — TEMPUS EXPLETUM*",r.label())
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n*Desafio:* %s\n*Resposta correta:* %s", title, r.problem.expression, r.problem.answer.RatString())
+	fmt.Fprintf(&b, "%s\n\n*Desafio:* %s\n*Resposta correta:* %s", title, r.problem.expression, correctAnswer(r))
 	if r.problem.explanation != "" {
 		fmt.Fprintf(&b, "\n*Resolução:* %s", r.problem.explanation)
 	}
@@ -316,7 +379,7 @@ func (g *Game) closeRound(r *round, expired bool) {
 	parts := updates.Split(renderResults(r, expired), 2500)
 	for i, part := range parts {
 		if len(parts) > 1 {
-			part = fmt.Sprintf("*CALCULUS — RESULTATA (%d/%d)*\n\n%s", i+1, len(parts), part)
+			part = fmt.Sprintf("*%s — RESULTATA (%d/%d)*\n\n%s",r.label(), i+1, len(parts), part)
 		}
 		r.results = append(r.results, outbound{g.sender.NewID(), part})
 	}
@@ -337,28 +400,36 @@ func (g *Game) Tick(ctx context.Context) {
 			g.mu.Unlock()
 			return
 		}
-		r.closed, r.expired = true, true
+		r.closed, r.expired = true, !r.manual
 	}
 	if !r.closed || r.sending || now.Before(r.retryAt) {
 		g.mu.Unlock()
 		return
 	}
-	// Freeze before grading; retries cannot accept new submissions.
-	if len(r.results) == 0 {
+	// Claim this frozen round before grading. Never hold the game mutex while
+	// waiting for SQLite: incoming WhatsApp events must not block behind it.
+	r.sending = true
+	needsResults:=len(r.results)==0
+	g.mu.Unlock()
+	if needsResults {
 		if g.Store != nil {
 			entries, err := g.Store.record(ctx,r)
 			if err != nil {
+				g.mu.Lock()
 				r.retryAt = g.now().Add(15*time.Second)
+				r.sending=false
 				g.mu.Unlock()
-				if g.Logf != nil { g.Logf("calculus grading deferred: %v",err) }
+				if g.Logf != nil { g.Logf("%s grading deferred: %v",strings.ToLower(g.label()),err) }
 				return
 			}
+			g.mu.Lock()
 			r.answers,r.scored=entries,true
+		} else {
+			g.mu.Lock()
 		}
 		g.closeRound(r,r.expired)
+		g.mu.Unlock()
 	}
-	r.sending = true
-	g.mu.Unlock()
 
 	for {
 		g.mu.Lock()
@@ -376,7 +447,7 @@ func (g *Game) Tick(ctx context.Context) {
 			r.retryAt = g.now().Add(15 * time.Second)
 			g.mu.Unlock()
 			if g.Logf != nil {
-				g.Logf("calculus result delivery deferred: %v", err)
+				g.Logf("%s result delivery deferred: %v",strings.ToLower(g.label()), err)
 			}
 			return
 		}

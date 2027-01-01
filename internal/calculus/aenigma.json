@@ -1,0 +1,702 @@
+[
+  {
+    "id": "deducao-01",
+    "category": "deducao",
+    "difficulty": "medio",
+    "prompt": "Três pessoas são suspeitas de pegar um livro. Apenas uma delas o pegou.\n• Afonso: «Bruno pegou o livro.»\n• Bruno: «Afonso não pegou o livro.»\n• Carlos: «Bruno não pegou o livro.»\nApenas uma afirmação é verdadeira. Quem pegou o livro?",
+    "options": [
+      "Afonso",
+      "Bruno",
+      "Carlos",
+      "Impossível determinar"
+    ],
+    "correct": 0,
+    "explanation": "Se Afonso pegou o livro, apenas Carlos fala a verdade. Se Bruno ou Carlos o pegou, duas afirmações são verdadeiras."
+  },
+  {
+    "id": "deducao-02",
+    "category": "deducao",
+    "difficulty": "facil",
+    "prompt": "Daniel chegou antes de Antônio. Antônio chegou antes de Bruno. Carlos chegou depois de Bruno. Quem chegou em segundo lugar?",
+    "options": [
+      "Daniel",
+      "Carlos",
+      "Antônio",
+      "Bruno"
+    ],
+    "correct": 2,
+    "explanation": "A ordem é Daniel, Antônio, Bruno e Carlos."
+  },
+  {
+    "id": "deducao-03",
+    "category": "deducao",
+    "difficulty": "facil",
+    "prompt": "Lívia, Caio e Eva exercem profissões distintas: medicina, engenharia e magistério. Caio é professor; Lívia não é médica; Eva não é engenheira. Qual é a profissão de Lívia?",
+    "options": [
+      "Medicina",
+      "Engenharia",
+      "Magistério",
+      "Impossível determinar"
+    ],
+    "correct": 1,
+    "explanation": "Caio ocupa o magistério. Eva só pode ser médica; resta engenharia para Lívia."
+  },
+  {
+    "id": "deducao-04",
+    "category": "deducao",
+    "difficulty": "medio",
+    "prompt": "Ana, Beatriz, Carlos e Davi estão sentados numa fileira de quatro cadeiras. Ana está na extremidade esquerda; Carlos está imediatamente à direita de Beatriz; Davi não está na extremidade direita. Quem ocupa a segunda cadeira, contando da esquerda?",
+    "options": [
+      "Carlos",
+      "Ana",
+      "Beatriz",
+      "Davi"
+    ],
+    "correct": 3,
+    "explanation": "A ordem é Ana, Davi, Beatriz, Carlos: Davi não pode ocupar a última cadeira."
+  },
+  {
+    "id": "deducao-05",
+    "category": "deducao",
+    "difficulty": "dificil",
+    "prompt": "Um manuscrito está em apenas uma de três caixas: A, B ou C. Cada caixa possui uma inscrição:\n• A: «O manuscrito está na caixa B.»\n• B: «O manuscrito está na caixa C.»\n• C: «O manuscrito não está na caixa B.»\nExatamente duas inscrições são verdadeiras. Onde está o manuscrito?",
+    "options": [
+      "Caixa A",
+      "Caixa B",
+      "Caixa C",
+      "Impossível determinar"
+    ],
+    "correct": 2,
+    "explanation": "As inscrições A e C são contraditórias, então exatamente uma delas é verdadeira. Para haver duas verdadeiras, B também deve ser verdadeira: o manuscrito está em C."
+  },
+  {
+    "id": "deducao-06",
+    "category": "deducao",
+    "difficulty": "facil",
+    "prompt": "Três chaves, uma de ouro, uma de prata e uma de bronze, estão alinhadas. A de prata não ocupa nenhuma extremidade. A de bronze não está na primeira posição. Qual chave está à esquerda?",
+    "options": [
+      "Prata",
+      "Ouro",
+      "Bronze",
+      "Impossível determinar"
+    ],
+    "correct": 1,
+    "explanation": "A prata ocupa o meio e o bronze a direita; só o ouro pode estar à esquerda."
+  },
+  {
+    "id": "deducao-07",
+    "category": "deducao",
+    "difficulty": "facil",
+    "prompt": "Pedro leu mais livros que Marcos. João leu menos livros que Marcos. Lucas leu mais livros que Pedro. Quem leu a segunda maior quantidade de livros?",
+    "options": [
+      "Lucas",
+      "Marcos",
+      "João",
+      "Pedro"
+    ],
+    "correct": 3,
+    "explanation": "Em ordem decrescente: Lucas, Pedro, Marcos, João."
+  },
+  {
+    "id": "deducao-08",
+    "category": "deducao",
+    "difficulty": "medio",
+    "prompt": "Quatro conferências serão realizadas, uma após a outra. Metafísica acontece antes de Lógica; Lógica acontece imediatamente antes de Gramática; Retórica acontece depois de Gramática. Qual será a última conferência?",
+    "options": [
+      "Retórica",
+      "Metafísica",
+      "Gramática",
+      "Lógica"
+    ],
+    "correct": 0,
+    "explanation": "A sequência é Metafísica, Lógica, Gramática, Retórica."
+  },
+  {
+    "id": "deducao-09",
+    "category": "deducao",
+    "difficulty": "dificil",
+    "prompt": "Apenas uma entre quatro pessoas cometeu determinada infração.\n• André: «Foi Bernardo.»\n• Bernardo: «Foi Carlos.»\n• Carlos: «Foi Daniel.»\n• Daniel: «Foi André ou Bernardo.»\nExatamente duas afirmações são verdadeiras. Quem cometeu a infração?",
+    "options": [
+      "Daniel",
+      "André",
+      "Bernardo",
+      "Carlos"
+    ],
+    "correct": 2,
+    "explanation": "Se foi Bernardo, André e Daniel dizem a verdade. Para cada um dos outros três suspeitos, apenas uma afirmação seria verdadeira."
+  },
+  {
+    "id": "deducao-10",
+    "category": "deducao",
+    "difficulty": "medio",
+    "prompt": "Três pessoas possuem, cada uma, um livro de um autor diferente: Platão, Aristóteles e São Tomás. Miguel não possui Platão; Rafael não possui Aristóteles; Gabriel possui Platão. Quem possui São Tomás?",
+    "options": [
+      "Gabriel",
+      "Rafael",
+      "Miguel",
+      "Impossível determinar"
+    ],
+    "correct": 1,
+    "explanation": "Gabriel tem Platão e Rafael não pode ter Aristóteles. Assim Rafael tem São Tomás e Miguel, Aristóteles."
+  },
+  {
+    "id": "verdade-01",
+    "category": "verdade",
+    "difficulty": "medio",
+    "prompt": "Antônio afirma: «Nós dois somos mentirosos», referindo-se a si mesmo e a Bernardo. Quem diz a verdade?",
+    "options": [
+      "Somente Antônio",
+      "Ambos",
+      "Somente Bernardo",
+      "Nenhum"
+    ],
+    "correct": 2,
+    "explanation": "Antônio não pode ser veraz ao afirmar que ele mesmo mente. Como a afirmação de que ambos mentem é falsa, Bernardo é veraz."
+  },
+  {
+    "id": "verdade-02",
+    "category": "verdade",
+    "difficulty": "medio",
+    "prompt": "André: «Bruno é mentiroso.»\nBruno: «Nós somos de tipos diferentes.»\nQuem é veraz?",
+    "options": [
+      "Somente Bruno",
+      "Somente André",
+      "Ambos",
+      "Nenhum"
+    ],
+    "correct": 0,
+    "explanation": "A frase de André implica que ambos são de tipos diferentes, seja André veraz ou mentiroso. Bruno diz precisamente isso, então é veraz e André mente."
+  },
+  {
+    "id": "verdade-03",
+    "category": "verdade",
+    "difficulty": "dificil",
+    "prompt": "Abel: «Bento é mentiroso.»\nBento: «Carlos é veraz.»\nCarlos: «Abel e Bento são de tipos diferentes.»\nQuem mente?",
+    "options": [
+      "Bento e Carlos",
+      "Carlos",
+      "Bento",
+      "Abel"
+    ],
+    "correct": 3,
+    "explanation": "Abel e Bento têm tipos opostos, portanto Carlos diz a verdade. Bento diz que Carlos é veraz, logo também diz a verdade; Abel mente."
+  },
+  {
+    "id": "verdade-04",
+    "category": "verdade",
+    "difficulty": "medio",
+    "prompt": "Augusto: «Bernardo e eu somos do mesmo tipo.»\nBernardo: «Augusto é mentiroso.»\nQual é a situação?",
+    "options": [
+      "Ambos são mentirosos.",
+      "Augusto mente e Bernardo diz a verdade.",
+      "Augusto diz a verdade e Bernardo mente.",
+      "Ambos dizem a verdade."
+    ],
+    "correct": 1,
+    "explanation": "Se Augusto fosse veraz, Bernardo seria do mesmo tipo, mas a fala de Bernardo seria falsa. Então Augusto mente, e Bernardo diz a verdade."
+  },
+  {
+    "id": "verdade-05",
+    "category": "verdade",
+    "difficulty": "dificil",
+    "prompt": "Adriano: «Bruno e César são mentirosos.»\nBruno: «Adriano é veraz.»\nCésar: «Bruno é mentiroso.»\nQuem é veraz?",
+    "options": [
+      "César",
+      "Adriano",
+      "Bruno",
+      "Todos"
+    ],
+    "correct": 0,
+    "explanation": "Adriano e Bruno têm o mesmo tipo. César tem o tipo oposto ao de Bruno. Bruno e César nunca são ambos mentirosos; logo Adriano mente, Bruno mente e César é veraz."
+  },
+  {
+    "id": "verdade-06",
+    "category": "verdade",
+    "difficulty": "facil",
+    "prompt": "Um habitante afirma: «Sou mentiroso.» Considerando as regras da ilha, o que podemos concluir?",
+    "options": [
+      "Ele é veraz.",
+      "Ele é mentiroso.",
+      "Essa afirmação é incompatível com as regras da ilha.",
+      "Ele pode pertencer a qualquer tipo."
+    ],
+    "correct": 2,
+    "explanation": "Se fosse veraz, sua afirmação seria falsa. Se fosse mentiroso, sua afirmação seria verdadeira. Nenhum tipo permite essa frase."
+  },
+  {
+    "id": "verdade-07",
+    "category": "verdade",
+    "difficulty": "medio",
+    "prompt": "Sabe-se que exatamente dois entre Antônio, Bruno e Carlos são verazes. Antônio: «Bruno é mentiroso.» Bruno: «Carlos é mentiroso.» Quem é mentiroso?",
+    "options": [
+      "Antônio",
+      "Carlos",
+      "Impossível determinar",
+      "Bruno"
+    ],
+    "correct": 3,
+    "explanation": "Antônio e Carlos têm o mesmo tipo, oposto ao de Bruno. Como existem dois verazes, Antônio e Carlos são verazes e Bruno mente."
+  },
+  {
+    "id": "verdade-08",
+    "category": "verdade",
+    "difficulty": "dificil",
+    "prompt": "Artur: «Bernardo é veraz.»\nBernardo: «Cláudio é mentiroso.»\nCláudio: «Daniel é veraz.»\nDaniel: «Artur e Bernardo são de tipos diferentes.»\nQuais são os verazes?",
+    "options": [
+      "Cláudio e Daniel",
+      "Artur e Bernardo",
+      "Bernardo e Daniel",
+      "Artur e Cláudio"
+    ],
+    "correct": 1,
+    "explanation": "Artur e Bernardo têm o mesmo tipo, portanto Daniel mente. Cláudio também mente, pois afirma que Daniel é veraz. Bernardo e Artur dizem a verdade."
+  },
+  {
+    "id": "verdade-09",
+    "category": "verdade",
+    "difficulty": "dificil",
+    "prompt": "Alberto: «Pelo menos um entre Bruno e Carlos é veraz.»\nBruno: «Alberto é mentiroso.»\nCarlos: «Bruno é mentiroso.»\nQuais são os verazes?",
+    "options": [
+      "Alberto e Carlos",
+      "Bruno e Carlos",
+      "Apenas Alberto",
+      "Apenas Bruno"
+    ],
+    "correct": 0,
+    "explanation": "Bruno e Carlos têm tipos opostos, logo a afirmação de Alberto é verdadeira. Bruno mente e Carlos é veraz."
+  },
+  {
+    "id": "verdade-10",
+    "category": "verdade",
+    "difficulty": "dificil",
+    "prompt": "Sabe-se que apenas um dos quatro habitantes é veraz.\nAna: «Bruno e Clara são verazes.»\nBruno: «Clara é mentirosa.»\nClara: «Ana é veraz.»\nDaniel: «Bruno é mentiroso.»\nQuem é veraz?",
+    "options": [
+      "Ana",
+      "Clara",
+      "Bruno",
+      "Daniel"
+    ],
+    "correct": 2,
+    "explanation": "Ana mente, pois há apenas um veraz. Clara mente ao dizer que Ana é veraz. Bruno fala a verdade sobre Clara e Daniel mente sobre Bruno."
+  },
+  {
+    "id": "silogismos-01",
+    "category": "silogismos",
+    "difficulty": "facil",
+    "prompt": "Todo poeta é artista. Todo artista é sensível. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Nenhum poeta é sensível.",
+      "Todo sensível é poeta.",
+      "Todo poeta é sensível.",
+      "Todo artista é poeta."
+    ],
+    "correct": 2,
+    "explanation": "A classe dos poetas está contida na dos artistas, que está contida na dos sensíveis."
+  },
+  {
+    "id": "silogismos-02",
+    "category": "silogismos",
+    "difficulty": "facil",
+    "prompt": "Nenhum gramático é analfabeto. Todo filólogo é gramático. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Nenhum filólogo é analfabeto.",
+      "Todo gramático é filólogo.",
+      "Todo analfabeto é filólogo.",
+      "Alguns filólogos são analfabetos."
+    ],
+    "correct": 0,
+    "explanation": "Todo filólogo pertence à classe dos gramáticos, excluída da classe dos analfabetos."
+  },
+  {
+    "id": "silogismos-03",
+    "category": "silogismos",
+    "difficulty": "facil",
+    "prompt": "Alguns leitores são filósofos. Todo filósofo é pensador. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Todo leitor é pensador.",
+      "Nenhum leitor é pensador.",
+      "Todo pensador é filósofo.",
+      "Alguns leitores são pensadores."
+    ],
+    "correct": 3,
+    "explanation": "Os leitores que são filósofos são também pensadores."
+  },
+  {
+    "id": "silogismos-04",
+    "category": "silogismos",
+    "difficulty": "medio",
+    "prompt": "Nenhum poeta é indiferente. Alguns filósofos são poetas. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Todo filósofo é poeta.",
+      "Alguns filósofos não são indiferentes.",
+      "Nenhum filósofo é poeta.",
+      "Todos os filósofos são indiferentes."
+    ],
+    "correct": 1,
+    "explanation": "Os filósofos que são poetas não podem ser indiferentes."
+  },
+  {
+    "id": "silogismos-05",
+    "category": "silogismos",
+    "difficulty": "medio",
+    "prompt": "Todo sábio é prudente. Alguns homens prudentes são estudiosos. O que podemos concluir necessariamente sobre a relação entre sábios e estudiosos?",
+    "options": [
+      "Todo sábio é estudioso.",
+      "Nenhum sábio é estudioso.",
+      "Não há conclusão necessária sobre essa relação.",
+      "Todo estudioso é sábio."
+    ],
+    "correct": 2,
+    "explanation": "Os prudentes que são estudiosos não precisam ser os mesmos prudentes que são sábios."
+  },
+  {
+    "id": "silogismos-06",
+    "category": "silogismos",
+    "difficulty": "dificil",
+    "prompt": "Alguns médicos não são escritores. Todo poeta é escritor. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Alguns médicos não são poetas.",
+      "Nenhum médico é poeta.",
+      "Todo médico é poeta.",
+      "Nenhum poeta é médico."
+    ],
+    "correct": 0,
+    "explanation": "Os médicos que não são escritores não podem ser poetas, pois todo poeta é escritor."
+  },
+  {
+    "id": "silogismos-07",
+    "category": "silogismos",
+    "difficulty": "dificil",
+    "prompt": "Todo retórico é orador. Nenhum censor é orador. Alguns políticos são censores. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Todo político é retórico.",
+      "Nenhum político é retórico.",
+      "Todo retórico é político.",
+      "Alguns políticos não são retóricos."
+    ],
+    "correct": 3,
+    "explanation": "Os políticos que são censores não são oradores; consequentemente, não são retóricos."
+  },
+  {
+    "id": "silogismos-08",
+    "category": "silogismos",
+    "difficulty": "medio",
+    "prompt": "Alguns músicos são leitores. Alguns leitores são pintores. O que podemos concluir necessariamente sobre a relação entre músicos e pintores?",
+    "options": [
+      "Todos os músicos são pintores.",
+      "Não há conclusão necessária sobre essa relação.",
+      "Nenhum músico é pintor.",
+      "Alguns músicos são necessariamente pintores."
+    ],
+    "correct": 1,
+    "explanation": "Os leitores músicos e os leitores pintores podem ser grupos totalmente distintos."
+  },
+  {
+    "id": "silogismos-09",
+    "category": "silogismos",
+    "difficulty": "medio",
+    "prompt": "Alguns estudantes são músicos. Nenhum músico é gramático. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Todo estudante é gramático.",
+      "Nenhum estudante é gramático.",
+      "Alguns estudantes não são gramáticos.",
+      "Todo gramático é estudante."
+    ],
+    "correct": 2,
+    "explanation": "Os estudantes que são músicos estão necessariamente fora da classe dos gramáticos."
+  },
+  {
+    "id": "silogismos-10",
+    "category": "silogismos",
+    "difficulty": "dificil",
+    "prompt": "Todo R é S. Todo T é R. Nenhum V é S. Qual conclusão é necessariamente verdadeira?",
+    "options": [
+      "Nenhum T é V.",
+      "Todo S é T.",
+      "Todo V é R.",
+      "Alguns T são V."
+    ],
+    "correct": 0,
+    "explanation": "Todo T está contido em R e portanto em S; como V e S são disjuntos, T e V também são."
+  },
+  {
+    "id": "parentesco-01",
+    "category": "parentesco",
+    "difficulty": "facil",
+    "prompt": "Uma mulher possui dois filhos homens. Ambos possuem exatamente uma irmã, filha dessa mesma mulher. Quantos filhos e filhas ela possui ao todo?",
+    "options": [
+      "Dois",
+      "Quatro",
+      "Três",
+      "Cinco"
+    ],
+    "correct": 2,
+    "explanation": "Os dois irmãos compartilham a mesma irmã: são três filhos ao todo."
+  },
+  {
+    "id": "parentesco-02",
+    "category": "parentesco",
+    "difficulty": "facil",
+    "prompt": "Lucas observa uma fotografia do pai de sua mãe. Quem é o homem da fotografia?",
+    "options": [
+      "Seu avô materno",
+      "Seu tio materno",
+      "Seu avô paterno",
+      "Seu bisavô"
+    ],
+    "correct": 0,
+    "explanation": "O pai da mãe é o avô materno."
+  },
+  {
+    "id": "parentesco-03",
+    "category": "parentesco",
+    "difficulty": "facil",
+    "prompt": "Mariana é filha da única irmã do pai de João. Qual é o parentesco de Mariana com João?",
+    "options": [
+      "Irmã",
+      "Sobrinha",
+      "Tia",
+      "Prima"
+    ],
+    "correct": 3,
+    "explanation": "A irmã do pai é tia de João; a filha dela é prima de João."
+  },
+  {
+    "id": "parentesco-04",
+    "category": "parentesco",
+    "difficulty": "medio",
+    "prompt": "Ana é mãe de Beatriz. Beatriz é mãe de Carlos. Carlos é pai de Daniel. O que Ana é de Daniel?",
+    "options": [
+      "Avó",
+      "Bisavó",
+      "Tia-avó",
+      "Mãe"
+    ],
+    "correct": 1,
+    "explanation": "Ana está três gerações acima de Daniel: mãe, avó, bisavó."
+  },
+  {
+    "id": "parentesco-05",
+    "category": "parentesco",
+    "difficulty": "medio",
+    "prompt": "Um avô, seu filho e seu neto encontram-se reunidos. Quantos pais e quantos filhos existem entre essas três pessoas, considerando as relações entre elas?",
+    "options": [
+      "Um pai e dois filhos.",
+      "Dois pais e um filho.",
+      "Dois pais e dois filhos.",
+      "Três pais e três filhos."
+    ],
+    "correct": 2,
+    "explanation": "O avô e o pai são pais. O pai e o neto são filhos. A pessoa do meio ocupa ambos os papéis."
+  },
+  {
+    "id": "parentesco-06",
+    "category": "parentesco",
+    "difficulty": "dificil",
+    "prompt": "Um homem sem irmãos diz, apontando para um retrato: «O pai da pessoa retratada é filho do meu pai.» Quem é a pessoa retratada?",
+    "options": [
+      "Um filho ou filha do homem.",
+      "O próprio homem.",
+      "O pai do homem.",
+      "Um sobrinho do homem."
+    ],
+    "correct": 0,
+    "explanation": "Como o homem não tem irmãos, o filho de seu pai é ele próprio; portanto ele é o pai da pessoa retratada."
+  },
+  {
+    "id": "parentesco-07",
+    "category": "parentesco",
+    "difficulty": "dificil",
+    "prompt": "Lucas é irmão de Diana. Diana é mãe de Felipe. Felipe é pai de Gabriel. O que Lucas é de Gabriel?",
+    "options": [
+      "Primo",
+      "Avô",
+      "Tio",
+      "Tio-avô"
+    ],
+    "correct": 3,
+    "explanation": "Lucas é tio de Felipe, que é pai de Gabriel. Logo Lucas é tio-avô de Gabriel."
+  },
+  {
+    "id": "parentesco-08",
+    "category": "parentesco",
+    "difficulty": "medio",
+    "prompt": "Uma família possui quatro filhas e um único filho homem. Cada filha tem quantos irmãos, considerando irmãos e irmãs em conjunto?",
+    "options": [
+      "Três",
+      "Quatro",
+      "Cinco",
+      "Um"
+    ],
+    "correct": 1,
+    "explanation": "Cada filha tem três outras irmãs e um irmão, totalizando quatro."
+  },
+  {
+    "id": "parentesco-09",
+    "category": "parentesco",
+    "difficulty": "medio",
+    "prompt": "Pedro afirma: «A mãe da minha mãe é também a mãe do meu tio Roberto.» Considerando que Roberto é homem, qual é o parentesco entre Roberto e a mãe de Pedro?",
+    "options": [
+      "Primos",
+      "Pai e filha",
+      "Irmão e irmã",
+      "Sobrinho e tia"
+    ],
+    "correct": 2,
+    "explanation": "Roberto e a mãe de Pedro têm a mesma mãe e são irmãos."
+  },
+  {
+    "id": "parentesco-10",
+    "category": "parentesco",
+    "difficulty": "medio",
+    "prompt": "Uma avó, sua filha e sua neta vão juntas à biblioteca. Considerando somente essas três pessoas, quantas são simultaneamente mães e filhas de alguém presente?",
+    "options": [
+      "Uma",
+      "Duas",
+      "Três",
+      "Nenhuma"
+    ],
+    "correct": 0,
+    "explanation": "Apenas a filha da avó, que também é mãe da neta, ocupa os dois papéis."
+  },
+  {
+    "id": "atencao-01",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "Durante uma corrida, você ultrapassa o participante que ocupa a segunda posição. Em qual posição fica?",
+    "options": [
+      "Primeira",
+      "Segunda",
+      "Terceira",
+      "Quarta"
+    ],
+    "correct": 1,
+    "explanation": "Ao passar o segundo colocado, você assume a segunda posição, não a primeira."
+  },
+  {
+    "id": "atencao-02",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "Um pastor possuía 17 ovelhas. Todas, exceto nove, fugiram. Quantas permaneceram?",
+    "options": [
+      "Oito",
+      "Dezessete",
+      "Nenhuma",
+      "Nove"
+    ],
+    "correct": 3,
+    "explanation": "Exceto nove significa que nove não fugiram."
+  },
+  {
+    "id": "atencao-03",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "Quantos meses de um ano possuem pelo menos 28 dias?",
+    "options": [
+      "Doze",
+      "Um",
+      "Dois",
+      "Onze"
+    ],
+    "correct": 0,
+    "explanation": "Todos os doze meses possuem pelo menos 28 dias."
+  },
+  {
+    "id": "atencao-04",
+    "category": "atencao",
+    "difficulty": "medio",
+    "prompt": "Você dirige um ônibus com 15 passageiros. Na primeira parada, cinco descem e três sobem. Na segunda, outros dois descem. Quem dirige o ônibus?",
+    "options": [
+      "Um dos passageiros.",
+      "A última pessoa que subiu.",
+      "Você.",
+      "Impossível determinar."
+    ],
+    "correct": 2,
+    "explanation": "A primeira frase afirma que você está dirigindo o ônibus."
+  },
+  {
+    "id": "atencao-05",
+    "category": "atencao",
+    "difficulty": "medio",
+    "prompt": "Doze velas estão acesas. Quatro são apagadas e as demais continuam queimando até serem completamente consumidas. Quantas velas permanecem?",
+    "options": [
+      "Oito",
+      "Quatro",
+      "Doze",
+      "Nenhuma"
+    ],
+    "correct": 1,
+    "explanation": "As oito velas acesas se consomem; as quatro apagadas permanecem."
+  },
+  {
+    "id": "atencao-06",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "Há cinco livros sobre uma mesa. Você retira dois e permanece segurando-os. Quantos livros estão em suas mãos?",
+    "options": [
+      "Cinco",
+      "Três",
+      "Sete",
+      "Dois"
+    ],
+    "correct": 3,
+    "explanation": "Você retirou e está segurando exatamente dois livros."
+  },
+  {
+    "id": "atencao-07",
+    "category": "atencao",
+    "difficulty": "medio",
+    "prompt": "Um trem exclusivamente elétrico desloca-se normalmente para o norte. O vento sopra para o sul. Para onde vai a fumaça produzida pelo motor elétrico em funcionamento normal?",
+    "options": [
+      "O motor não produz fumaça.",
+      "Sul",
+      "Norte",
+      "Leste"
+    ],
+    "correct": 0,
+    "explanation": "Um motor elétrico em funcionamento normal não produz fumaça de combustão."
+  },
+  {
+    "id": "atencao-08",
+    "category": "atencao",
+    "difficulty": "medio",
+    "prompt": "Leia atentamente: «O gato que perseguia o rato foi visto pelo cão.» Qual animal foi visto pelo cão, segundo a frase?",
+    "options": [
+      "O rato.",
+      "Ambos.",
+      "O gato.",
+      "Não é possível determinar."
+    ],
+    "correct": 2,
+    "explanation": "O sujeito da oração principal, na voz passiva, é o gato."
+  },
+  {
+    "id": "atencao-09",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "Sete pessoas possuem, cada uma, um guarda-chuva. Três delas fecham seus guarda-chuvas, mas continuam carregando-os. Quantos guarda-chuvas essas pessoas possuem ao todo?",
+    "options": [
+      "Quatro",
+      "Sete",
+      "Três",
+      "Dez"
+    ],
+    "correct": 1,
+    "explanation": "Fechar o guarda-chuva não muda a quantidade que as pessoas possuem."
+  },
+  {
+    "id": "atencao-10",
+    "category": "atencao",
+    "difficulty": "facil",
+    "prompt": "O algarismo oito foi escrito uma vez em cada um de oito cartões. Três cartões foram virados para baixo. Quantas vezes o algarismo oito está escrito no conjunto dos cartões?",
+    "options": [
+      "Cinco",
+      "Três",
+      "Onze",
+      "Oito"
+    ],
+    "correct": 3,
+    "explanation": "Virar um cartão não apaga a inscrição; oito cartões ainda têm o algarismo."
+  }
+]

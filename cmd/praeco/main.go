@@ -229,6 +229,11 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	if err = calculusGame.Store.Init(); err != nil {
 		return err
 	}
+	aenigmaGame,err:=calculus.NewAenigma(gameWA)
+	if err!=nil {return err}
+	aenigmaGame.Logf=log.Printf
+	aenigmaGame.Store=&calculus.Store{DB:db,Scope:ledger.Fingerprint(group.String()+"\x00aenigma"),Aenigma:true}
+	if err=aenigmaGame.Store.Init();err!=nil{return err}
 	fabulaGame := fabula.New(gameWA)
 	fabulaGame.Logf = log.Printf
 	duelStore := duellum.Store{DB: db, Scope: ledger.Fingerprint(group.String())}
@@ -244,12 +249,12 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	}
 	warningStore := ledger.New(admin, c.AdminRepo, c.AdminBranch)
 	warningStore.Protect = bot.ProtectMonarch(gov, wa)
-	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame, Calculus: calculusGame, Fabula: fabulaGame, Duellum: duelGame}
+	h := &bot.Handler{API: wa, Store: warningStore, Group: group.String(), Name: c.Name, MaxWarnings: c.MaxWarnings, Location: c.Location, Logf: log.Printf, Governance: gov, CalendarText: planner.CalendarText, Scripture: bible, Liturgy: liturgicalService, Provocation: game, Anagram: anagramGame, Calculus: calculusGame, Aenigma: aenigmaGame, Fabula: fabulaGame, Duellum: duelGame}
 	var certHandler *bot.Handler
 	if certGroup != group {
 		h.RedirectChallenges = true
 		h.RankingAPI = gameWA
-		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, Calculus: calculusGame, Fabula: fabulaGame, Duellum: duelGame, CertamenOnly: true}
+		certHandler = &bot.Handler{API: gameWA, Group: certGroup.String(), Name: c.Name, Location: c.Location, Logf: log.Printf, Governance: gov, Provocation: game, Anagram: anagramGame, Calculus: calculusGame, Aenigma: aenigmaGame, Fabula: fabulaGame, Duellum: duelGame, CertamenOnly: true}
 		log.Printf("Certamen separate group enabled; %d daily scheduled slots", len(c.CertamenTimes))
 	}
 	var publisher *governance.Publisher
@@ -280,6 +285,8 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	go func() { defer close(anagramDone); anagramGame.Run(plannerCtx) }()
 	calculusDone := make(chan struct{})
 	go func() { defer close(calculusDone); calculusGame.Run(plannerCtx) }()
+	aenigmaDone:=make(chan struct{})
+	go func(){defer close(aenigmaDone);aenigmaGame.Run(plannerCtx)}()
 	fabulaDone := make(chan struct{})
 	go func() { defer close(fabulaDone); fabulaGame.Run(plannerCtx) }()
 	duelDone := make(chan struct{})
@@ -300,6 +307,7 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	<-gameDone
 	<-anagramDone
 	<-calculusDone
+	<-aenigmaDone
 	<-fabulaDone
 	<-duelDone
 	<-liturgyDone

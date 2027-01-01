@@ -106,7 +106,14 @@ func TestGeneratedRiddles(t *testing.T) {
 			case strings.Contains(p.expression, "recebeu 25%"):
 				expected = n[0]*3/4
 			case strings.Contains(p.expression, "domingo"):
-				expected = n[0]/2-(n[0]/2)/n[2]
+				// The printed fraction is 1/d. Half the original books
+				// remain, and then (d-1)/d of that half remain.
+				if len(n) != 3 || n[1] != 1 || n[2] < 2 {
+					t.Fatalf("invalid donation puzzle operands: %v", n)
+				}
+				total, divisor := n[0], n[2]
+				half := total / 2
+				expected = half * (divisor - 1) / divisor
 			case strings.Contains(p.expression, "progressão"):
 				expected = n[1]/3+n[0]
 			case strings.Contains(p.expression, "aumento de 25%"):
@@ -115,7 +122,7 @@ func TestGeneratedRiddles(t *testing.T) {
 				t.Fatal("unknown riddle", p.expression)
 			}
 			if p.answer.Cmp(big.NewRat(int64(expected), 1)) != 0 || p.explanation == "" || expected < 0 {
-				t.Fatal("invalid riddle", p, expected)
+				t.Fatalf("invalid riddle %q: generated %s, independently calculated %d (operands %v)", p.expression, p.answer.RatString(), expected, n)
 			}
 		}
 	}

@@ -97,6 +97,11 @@ func TestGeneratedRiddles(t *testing.T) {
 			switch {
 			case strings.Contains(p.expression, "caneta"):
 				expected = (n[0]-n[1])/2
+			case strings.Contains(p.expression, "triplo"):
+				if len(n) != 2 || n[0]%4 != 0 {
+					t.Fatal("invalid transfer puzzle", p.expression)
+				}
+				expected = n[0] - n[0]/4 - n[1]
 			case strings.Contains(p.expression, "estantes"):
 				expected = n[0]*n[1]-n[2]
 			case strings.Contains(p.expression, "coelhos"):
@@ -105,15 +110,6 @@ func TestGeneratedRiddles(t *testing.T) {
 				expected = (n[0]-n[1])/2
 			case strings.Contains(p.expression, "recebeu 25%"):
 				expected = n[0]*3/4
-			case strings.Contains(p.expression, "domingo"):
-				// The printed fraction is 1/d. Half the original books
-				// remain, and then (d-1)/d of that half remain.
-				if len(n) != 3 || n[1] != 1 || n[2] < 2 {
-					t.Fatalf("invalid donation puzzle operands: %v", n)
-				}
-				total, divisor := n[0], n[2]
-				half := total / 2
-				expected = half * (divisor - 1) / divisor
 			case strings.Contains(p.expression, "progressão"):
 				expected = n[1]/3+n[0]
 			case strings.Contains(p.expression, "aumento de 25%"):

@@ -132,10 +132,10 @@ func generateRiddle(level Difficulty) problem {
 	case Hard:
 		switch rand.IntN(3) {
 		case 0:
-			q, d := between(6, 15), between(2, 5)
-			total := 2*d*q
-			return integerProblem(fmt.Sprintf("Uma biblioteca tinha %d livros para doar. Doou metade no sábado e 1/%d dos restantes no domingo. Quantos ainda faltam doar?", total, d), (d-1)*q,
-				fmt.Sprintf("Restaram %d após sábado; no domingo foram doados %d.", d*q, q))
+			small, transferred := between(12, 30), between(3, 10)
+			total := 4 * small
+			return integerProblem(fmt.Sprintf("Duas estantes têm %d livros juntas. Uma tem o triplo de livros da outra. Transferem-se %d livros da estante maior para a menor. Quantos livros ficam na estante que era maior?", total, transferred), 3*small-transferred,
+				fmt.Sprintf("A menor começa com %d livros e a maior com %d. Subtraia %d da quantidade da maior.", small, 3*small, transferred))
 		case 1:
 			x, diff := between(14, 30), between(3, 12)
 			return integerProblem(fmt.Sprintf("Três números inteiros formam uma progressão aritmética de razão %d e somam %d. Qual é o maior deles?", diff, 3*x), x+diff,

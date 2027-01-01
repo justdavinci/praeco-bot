@@ -3,16 +3,60 @@ package bot
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/justdavinci/praeco-bot/internal/calculus"
 )
 
 const CalculusCommand = "!$calc"
 
-const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Cálculo mental (nível médio).\n*!$calc facil* — Operações simples.\n*!$calc medio* — Operações moderadas.\n*!$calc dificil* — Contas mais trabalhosas, mas possíveis de cabeça.\n*!$calc solutio* — Revelar o resultado (solicitante, administrador ou Monarca).\n\nResponda citando a mensagem do desafio, apenas com o número. O primeiro acerto vence; a rodada dura 1 minuto."
+const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Aritmética (nível médio).\n*!$calc frac* — Frações.\n*!$calc seq* — Sequências numéricas.\n*!$calc enigma* — Enigmas matemáticos.\n\nAcrescente *facil*, *medio* ou *dificil* a qualquer modalidade (ex.: !$calc frac dificil).\n*!$calc solutio* — Encerrar e mostrar resultados (solicitante, administrador ou Monarca).\n\nResponda citando a mensagem com apenas o resultado numérico; a primeira resposta válida por membro conta. A rodada dura 1 minuto e revela todos os acertos, erros e tempos ao final."
 
-func (h *Handler) acceptsCalculusReply(quote, text string) bool {
-	return !h.RedirectChallenges && h.Calculus != nil && h.Calculus.AcceptsReply(quote, text)
+func (h *Handler) acceptsCalculusReply(quote, text string, received time.Time) bool {
+	return !h.RedirectChallenges && h.Calculus != nil && h.Calculus.AcceptsReply(quote, text, received)
+}
+
+func (h *Handler) reserveCalculusReply(quote, text string, received time.Time) func() {
+	if h.RedirectChallenges || h.Calculus == nil {
+		return nil
+	}
+	return h.Calculus.ReserveReply(quote, text, received)
+}
+
+func calculusOptions(args string) (calculus.Mode, calculus.Difficulty, bool) {
+	mode, level := calculus.Arithmetic, calculus.Medium
+	seenMode, seenLevel := false, false
+	for _, word := range strings.Fields(strings.ToLower(args)) {
+		switch word {
+		case "arit", "aritmetica", "aritmética", "frac", "fracao", "fração", "fracoes", "frações", "seq", "sequencia", "sequência", "sequencias", "sequências", "enigma", "enigmas":
+			if seenMode {
+				return mode, level, false
+			}
+			seenMode = true
+			switch word {
+			case "frac", "fracao", "fração", "fracoes", "frações":
+				mode = calculus.Fractions
+			case "seq", "sequencia", "sequência", "sequencias", "sequências":
+				mode = calculus.Sequences
+			case "enigma", "enigmas":
+				mode = calculus.Riddles
+			}
+		case "facil", "fácil", "medio", "médio", "dificil", "difícil":
+			if seenLevel {
+				return mode, level, false
+			}
+			seenLevel = true
+			switch word {
+			case "facil", "fácil":
+				level = calculus.Easy
+			case "dificil", "difícil":
+				level = calculus.Hard
+			}
+		default:
+			return mode, level, false
+		}
+	}
+	return mode, level, true
 }
 
 func (h *Handler) handleCalculus(ctx context.Context, args string, actor Participant, ps []Participant, reply func(string, string)) {
@@ -26,13 +70,7 @@ func (h *Handler) handleCalculus(ctx context.Context, args string, actor Partici
 	}
 	var msg string
 	switch strings.ToLower(strings.TrimSpace(args)) {
-	case "facil", "fácil":
-		msg = h.Calculus.Start(ctx, calculus.Easy, actor.IDs)
-	case "", "medio", "médio":
-		msg = h.Calculus.Start(ctx, calculus.Medium, actor.IDs)
-	case "dificil", "difícil":
-		msg = h.Calculus.Start(ctx, calculus.Hard, actor.IDs)
-	case "solutio":
+	case "solutio", "resolutio":
 		privileged := actor.Admin
 		if !privileged && h.Governance != nil {
 			if g, err := h.Governance.Read(ctx, ""); err == nil {
@@ -42,7 +80,12 @@ func (h *Handler) handleCalculus(ctx context.Context, args string, actor Partici
 		}
 		msg = h.Calculus.Solve(ctx, actor.IDs, privileged)
 	default:
-		msg = calculusHelp
+		mode, level, ok := calculusOptions(args)
+		if ok {
+			msg = h.Calculus.StartMode(ctx, mode, level, actor.IDs)
+		} else {
+			msg = calculusHelp
+		}
 	}
 	if msg != "" {
 		reply(msg, "")

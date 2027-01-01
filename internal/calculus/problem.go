@@ -3,7 +3,9 @@ package calculus
 
 import (
 	"fmt"
+	"math/big"
 	"math/rand/v2"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -16,9 +18,40 @@ const (
 	Hard   Difficulty = "Difícil"
 )
 
+type Mode string
+
+const (
+	Arithmetic Mode = "Aritmética"
+	Fractions  Mode = "Frações"
+	Sequences  Mode = "Sequências numéricas"
+	Riddles    Mode = "Enigmas matemáticos"
+)
+
 type problem struct {
-	expression string
-	answer     int
+	expression  string
+	answer      *big.Rat
+	explanation string
+}
+
+func integerProblem(expression string, answer int, explanation string) problem {
+	return problem{expression, big.NewRat(int64(answer), 1), explanation}
+}
+
+func rationalProblem(expression string, num, den int, explanation string) problem {
+	return problem{expression, big.NewRat(int64(num), int64(den)), explanation}
+}
+
+func generateProblem(mode Mode, level Difficulty) problem {
+	switch mode {
+	case Fractions:
+		return generateFraction(level)
+	case Sequences:
+		return generateSequence(level)
+	case Riddles:
+		return generateRiddle(level)
+	default:
+		return generate(level)
+	}
 }
 
 func between(min, max int) int {
@@ -43,7 +76,7 @@ func generate(level Difficulty) problem {
 		default:
 			a, b = between(25, 99), between(25, 99)
 		}
-		return problem{fmt.Sprintf("%d + %d", a, b), a + b}
+		return integerProblem(fmt.Sprintf("%d + %d", a, b), a + b, "")
 	case 1:
 		switch level {
 		case Easy:
@@ -53,7 +86,7 @@ func generate(level Difficulty) problem {
 		default:
 			a, b = between(50, 150), between(20, 49)
 		}
-		return problem{fmt.Sprintf("%d − %d", a, b), a - b}
+		return integerProblem(fmt.Sprintf("%d − %d", a, b), a - b, "")
 	case 2:
 		switch level {
 		case Easy:
@@ -63,7 +96,7 @@ func generate(level Difficulty) problem {
 		default:
 			a, b = between(12, 25), between(3, 9)
 		}
-		return problem{fmt.Sprintf("%d × %d", a, b), a * b}
+		return integerProblem(fmt.Sprintf("%d × %d", a, b), a * b, "")
 	case 3:
 		switch level {
 		case Easy:
@@ -73,26 +106,58 @@ func generate(level Difficulty) problem {
 		default:
 			b, quotient = between(5, 12), between(8, 25)
 		}
-		return problem{fmt.Sprintf("%d ÷ %d", b*quotient, b), quotient}
+		return integerProblem(fmt.Sprintf("%d ÷ %d", b*quotient, b), quotient, "")
 	default:
 		a, b = between(12, 25), between(3, 9)
 		c := between(15, 79)
-		return problem{fmt.Sprintf("(%d × %d) + %d", a, b, c), a*b + c}
+		return integerProblem(fmt.Sprintf("(%d × %d) + %d", a, b, c), a*b + c, "")
 	}
 }
 
-// parseAnswer accepts only a short unsigned decimal integer, never an
-// expression, URL, multiple values, or a pasted question/answer pair.
-func parseAnswer(text string) (int, bool) {
+// Accept only a bounded integer, decimal (comma or point), or fraction.
+// Never evaluate user-supplied expressions; compare exact rational numbers.
+var numericAnswer = regexp.MustCompile(`^-?[0-9]{1,7}([.,][0-9]{1,6})?$`)
+var fractionalAnswer = regexp.MustCompile(`^-?[0-9]{1,7}[ \t]*/[ \t]*[0-9]{1,7}$`)
+
+func parseAnswer(text string) (*big.Rat, bool) {
 	text = strings.TrimSpace(text)
-	if len(text) == 0 || len(text) > 5 {
-		return 0, false
+	if len(text) == 0 || len(text) > 32 {
+		return nil, false
 	}
-	for _, r := range text {
-		if r < '0' || r > '9' {
-			return 0, false
+	text = strings.ReplaceAll(text, "−", "-")
+	if !numericAnswer.MatchString(text) && !fractionalAnswer.MatchString(text) {
+		return nil, false
+	}
+	text = strings.ReplaceAll(text, ",", ".")
+	text = strings.ReplaceAll(strings.ReplaceAll(text, " ", ""), "\t", "")
+	if a, b, ok := strings.Cut(text, "/"); ok {
+		n, e1 := strconv.ParseInt(a, 10, 64)
+		d, e2 := strconv.ParseInt(b, 10, 64)
+		if e1 != nil || e2 != nil || d == 0 {
+			return nil, false
 		}
+		return big.NewRat(n, d), true
 	}
-	n, err := strconv.Atoi(text)
-	return n, err == nil
+	// The regex bounds decimals and prohibits exponents; normalize explicit
+	// leading zeros by parsing the integer and fractional digits in base ten.
+	if whole, decimal, ok := strings.Cut(text, "."); ok {
+		negative := strings.HasPrefix(whole, "-")
+		n, e1 := strconv.ParseInt(strings.TrimPrefix(whole, "-")+decimal, 10, 64)
+		if e1 != nil {
+			return nil, false
+		}
+		d := int64(1)
+		for range decimal {
+			d *= 10
+		}
+		if negative {
+			n = -n
+		}
+		return big.NewRat(n, d), true
+	}
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return nil, false
+	}
+	return big.NewRat(n, 1), true
 }

@@ -38,6 +38,7 @@ type Message struct {
 	QuoteID         string
 	DuelRound       string // bound at event intake; never supplied by the user
 	ReceivedAt      time.Time
+	calculusDone    func() // releases the in-flight numeric answer reservation
 	Chat            string
 	Private         bool
 	SenderIDs       []string
@@ -122,7 +123,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 	}
 	cmd, args := Command(m.Text)
 	anagramAnswer := h.acceptsAnagramReply(m.QuoteID, m.Text)
-	calculusAnswer := h.acceptsCalculusReply(m.QuoteID, m.Text)
+	calculusAnswer := h.acceptsCalculusReply(m.QuoteID, m.Text, m.ReceivedAt)
 	fabulaAnswer := h.acceptsFabulaReply(m.QuoteID, m.Text)
 	answer := fabulaAnswer || anagramAnswer || calculusAnswer || (m.QuoteID != "" && provocation.Letter(m.Text) != "")
 	if h.RedirectChallenges && answer {
@@ -174,7 +175,7 @@ func (h *Handler) Handle(ctx context.Context, m Message) {
 			return
 		}
 		if calculusAnswer {
-			h.Calculus.Answer(ctx, m.QuoteID, m.Text, ledger.Clean(name, 80), m.ReceivedAt)
+			h.Calculus.Answer(m.QuoteID, m.Text, ledger.Clean(name, 80), actor.IDs, m.ReceivedAt)
 			return
 		}
 		if _, err := h.Provocation.RecordAnswerAt(ctx, m.QuoteID, m.Text, actor.IDs, name, m.ReceivedAt); err != nil {

@@ -417,21 +417,30 @@ use the existing WhatsApp safety, typing and delivery queue.
 ### Calculus — mental arithmetic
 
 - `!$calc` or `!$calc medio` — moderate mental arithmetic (e.g. 17 × 6).
-- `!$calc facil` — simple operations (e.g. 36 + 14).
-- `!$calc dificil` — harder mental arithmetic (e.g. (18 × 7) + 36).
-- `!$calc solutio` — reveal and close the round; requester, group administrator or verified monarch only.
+- `!$calc frac [facil|medio|dificil]` — exact fractions and fraction operations.
+- `!$calc seq [facil|medio|dificil]` — find the next number in a generated sequence.
+- `!$calc enigma [facil|medio|dificil]` — original, parameterized mathematical word problems.
+- `!$calc facil` / `!$calc dificil` — arithmetic difficulty (all modes default to medium).
+- `!$calc solutio` (or `!$calc resolutio`) — close early; requester, group administrator or verified monarch only.
 - `!$calc ajuda` — instructions.
 
-Problems are randomly generated using bounded integers: addition, subtraction,
-multiplication, exact division and, on hard difficulty, two-step expressions.
-Members reply to the exact challenge message with only the integer result.
-The first correct reply wins; incorrect replies are silent. The result is
-revealed after one minute if no member wins. The game records the winner's
-response time in the victory message, but does not alter the curiosity ranking
-or profile. One Calculus round can be active at a time, independently of other
-games. Active rounds are in memory and reset on restart. The existing Certamen
-routing, command help, shared safety/typing and delivery queue apply; no
-extra credentials, database, configuration or external API are needed.
+One round remains open for one minute even after a correct answer. Members
+reply to the exact challenge message with a numeric result (integers, decimals
+with comma or point, or fractions). Only the first valid numeric answer per
+verified member counts, regardless of correctness. Equivalent fractions and
+decimals are compared exactly, not approximately. Wrong answers are recorded
+silently; no correctness feedback is given before closure. At resolution or
+expiry, the bot sends the correct answer, a brief explanation where applicable,
+all correct responders ordered by inbound response time, and incorrect
+responders with their answers and times. A short bounded drain period after
+expiry allows already queued answers to be verified without extending the
+submission deadline. Large results use the shared queue and stable message IDs.
+
+All problems are generated locally. No external API or additional configuration
+is needed. Only one Calculus round can be active at a time, independently of
+other games. Rounds and per-round results are held in memory, reset on restart,
+and do not alter curiosity points, profiles or cumulative rankings. Certamen
+routing, command help, safety, typing and delivery settings remain in effect.
 
 ### Fabula — collaborative storytelling
 

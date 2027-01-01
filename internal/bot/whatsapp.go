@@ -372,6 +372,9 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 						handler.Handle(commandCtx, m)
 					}
 				}
+				if m.calculusDone != nil {
+					m.calculusDone()
+				}
 				cancel()
 			}
 		}
@@ -431,13 +434,17 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			}
 			cmd, _ := Command(text)
 			answer := e.Info.IsGroup && quoteID != "" && provocation.Letter(text) != ""
-			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil && (handler.acceptsAnagramReply(quoteID, text) || handler.acceptsCalculusReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text)) {
-				answer = true
+			var calculusDone func()
+			if handler := handlers[chat.String()]; e.Info.IsGroup && handler != nil {
+				calculusDone = handler.reserveCalculusReply(quoteID, text, receivedAt)
+				if calculusDone != nil || handler.acceptsAnagramReply(quoteID, text) || handler.acceptsFabulaReply(quoteID, text) {
+					answer = true
+				}
 			}
 			if (e.Info.IsGroup && !Known(cmd) && !answer) || (!e.Info.IsGroup && duelRound == "" && !PrivateKnown(cmd) && !controlKnown(cmd)) {
 				return
 			}
-			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, DuelRound: duelRound, ReceivedAt: receivedAt, SenderIDs: senderIDs, Mentioned: mentions, PushName: e.Info.PushName, PortraitUpload: portrait}
+			m := Message{Group: chat.String(), Chat: chat.String(), Private: !e.Info.IsGroup, ID: string(e.Info.ID), Text: text, QuoteID: quoteID, DuelRound: duelRound, ReceivedAt: receivedAt, calculusDone: calculusDone, SenderIDs: senderIDs, Mentioned: mentions, PushName: e.Info.PushName, PortraitUpload: portrait}
 			if m.Private {
 				m.Group = w.Group.ToNonAD().String()
 			}
@@ -448,7 +455,13 @@ func (w *WhatsApp) Start(ctx context.Context, h *Handler, private *PrivateHandle
 			select {
 			case target <- m:
 			case <-ctx.Done():
+				if calculusDone != nil {
+					calculusDone()
+				}
 			default:
+				if calculusDone != nil {
+					calculusDone()
+				}
 				log.Printf("command queue full; command not processed")
 			}
 		case *events.Connected:

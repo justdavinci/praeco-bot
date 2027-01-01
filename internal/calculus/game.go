@@ -28,6 +28,10 @@ type submission struct {
 	correct    bool
 	elapsed    time.Duration
 	received   time.Time
+	ids        []string
+	points, bonus int
+	rapid bool
+	unlocked []string
 }
 
 type outbound struct {
@@ -36,6 +40,9 @@ type outbound struct {
 
 type round struct {
 	problem           problem
+	mode Mode
+	level Difficulty
+	closed, expired, scored bool
 	promptID          string
 	owners            []string
 	started, deadline time.Time
@@ -52,6 +59,7 @@ type Game struct {
 	sender Sender
 	now    func() time.Time
 	Logf   func(string, ...any)
+	Store *Store
 	mu     sync.Mutex
 	active *round
 	last   string
@@ -77,7 +85,7 @@ func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owner
 	g.mu.Lock()
 	if r := g.active; r != nil {
 		message := "⏳ Já existe um Calculus em andamento. Aguarde o término da rodada."
-		if len(r.results) == 0 && !r.deadline.IsZero() {
+		if !r.closed && !r.deadline.IsZero() {
 			if remaining := r.deadline.Sub(g.now()).Round(time.Second); remaining > 0 {
 				message = fmt.Sprintf("⏳ Já existe um Calculus em andamento. Restam %s.", remaining)
 			}
@@ -90,7 +98,7 @@ func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owner
 	for p.expression == g.last {
 		p = generateProblem(mode, level)
 	}
-	r := &round{problem: p, promptID: g.sender.NewID(), owners: append([]string(nil), owners...), answered: make(map[string]bool), sending: true}
+	r := &round{problem: p, mode: mode, level: level, promptID: g.sender.NewID(), owners: append([]string(nil), owners...), answered: make(map[string]bool), sending: true}
 	g.active = r
 	g.mu.Unlock()
 
@@ -103,6 +111,7 @@ func (g *Game) StartMode(ctx context.Context, mode Mode, level Difficulty, owner
 		instruction = "Descubra o padrão mais simples e responda citando esta mensagem, apenas com o próximo número."
 	} else if mode == Riddles {
 		label = "Enigma"
+		instruction = "Responda citando esta mensagem com um número ou fração exata, sem unidades."
 	}
 	prompt := fmt.Sprintf("🧮 *CERTAMEN — CALCULUS*\n\n*Modalidade:* %s\n*Dificuldade:* %s\n*%s:* %s\n\n%s\nApenas a primeira resposta válida de cada membro conta. Os resultados e tempos serão revelados no final. O solicitante, um administrador ou o Monarca pode encerrar com *!scalc*.\n⏳ Tempo: 1 minuto.", mode, level, label, p.expression, instruction)
 	err := g.sender.Send(ctx, prompt, r.promptID)
@@ -125,7 +134,7 @@ func (g *Game) openForReply(r *round, quote string, received time.Time) bool {
 	if received.IsZero() || received.After(now) {
 		received = now
 	}
-	return r != nil && quote != "" && r.promptID == quote && len(r.results) == 0 &&
+	return r != nil && quote != "" && r.promptID == quote && !r.closed &&
 		(r.deadline.IsZero() || (received.Before(r.deadline) && now.Before(r.deadline.Add(maxDrain))))
 }
 
@@ -203,8 +212,9 @@ func (g *Game) Answer(quote, text, name string, ids []string, received time.Time
 		name = "Membro"
 	}
 	r.answers = append(r.answers, submission{
-		name: name, text: strings.Join(strings.Fields(text), " "),
+		name: cleanName(name), text: strings.Join(strings.Fields(text), " "),
 		correct: answer.Cmp(r.problem.answer) == 0, elapsed: elapsed, received: received,
+		ids: append([]string(nil), ids...),
 	})
 	return true
 }
@@ -227,11 +237,11 @@ func (g *Game) Solve(ctx context.Context, ids []string, privileged bool) string 
 		g.mu.Unlock()
 		return "🔒 Somente quem iniciou o Calculus, um administrador ou o Monarca pode revelar a solução."
 	}
-	if r.started.IsZero() || len(r.results) != 0 {
+	if r.started.IsZero() || r.closed {
 		g.mu.Unlock()
 		return "⏳ Aguarde o envio da mensagem da rodada."
 	}
-	g.closeRound(r, !g.now().Before(r.deadline))
+	r.closed, r.expired = true, !g.now().Before(r.deadline)
 	g.mu.Unlock()
 	g.Tick(ctx)
 	return ""
@@ -258,6 +268,12 @@ func renderResults(r *round, expired bool) string {
 	var right, wrong []string
 	for _, entry := range a {
 		line := fmt.Sprintf("%s — %s — %s", entry.name, entry.text, formatTime(entry.elapsed))
+		if r.scored {
+			line += fmt.Sprintf(" — %+d pts", entry.points)
+			if entry.bonus > 0 {
+				line += fmt.Sprintf(" (+%d velocidade)", entry.bonus)
+			}
+		}
 		if entry.correct {
 			right = append(right, line)
 		} else {
@@ -287,6 +303,11 @@ func renderResults(r *round, expired bool) string {
 	for _, entry := range wrong {
 		fmt.Fprintf(&b, "\n%s", entry)
 	}
+	for _, entry := range a {
+		if len(entry.unlocked) > 0 {
+			fmt.Fprintf(&b, "\n\n🏅 *%s* conquistou: %s", entry.name, strings.Join(entry.unlocked, " · "))
+		}
+	}
 	return b.String()
 }
 
@@ -311,16 +332,30 @@ func (g *Game) Tick(ctx context.Context) {
 		g.mu.Unlock()
 		return
 	}
-	if len(r.results) == 0 && !now.Before(r.deadline) {
+	if !r.closed && !now.Before(r.deadline) {
 		if r.pending > 0 && now.Before(r.deadline.Add(maxDrain)) {
 			g.mu.Unlock()
 			return
 		}
-		g.closeRound(r, true)
+		r.closed, r.expired = true, true
 	}
-	if len(r.results) == 0 || r.sending || now.Before(r.retryAt) {
+	if !r.closed || r.sending || now.Before(r.retryAt) {
 		g.mu.Unlock()
 		return
+	}
+	// Freeze before grading; retries cannot accept new submissions.
+	if len(r.results) == 0 {
+		if g.Store != nil {
+			entries, err := g.Store.record(ctx,r)
+			if err != nil {
+				r.retryAt = g.now().Add(15*time.Second)
+				g.mu.Unlock()
+				if g.Logf != nil { g.Logf("calculus grading deferred: %v",err) }
+				return
+			}
+			r.answers,r.scored=entries,true
+		}
+		g.closeRound(r,r.expired)
 	}
 	r.sending = true
 	g.mu.Unlock()

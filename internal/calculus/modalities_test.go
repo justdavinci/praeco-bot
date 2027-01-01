@@ -91,7 +91,7 @@ func TestGeneratedSequences(t *testing.T) {
 func TestGeneratedRiddles(t *testing.T) {
 	for _, level := range []Difficulty{Easy, Medium, Hard} {
 		for i := 0; i < 200; i++ {
-			p := generateProblem(Riddles, level)
+			p := generateClassicRiddle(level)
 			n := ints(p.expression)
 			var expected int
 			switch {

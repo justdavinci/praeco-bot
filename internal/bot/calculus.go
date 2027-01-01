@@ -13,7 +13,7 @@ const (
 	CalculusSolutionCommand = "!scalc"
 )
 
-const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Aritmética (nível médio).\n*!$calc frac* — Frações.\n*!$calc seq* — Sequências numéricas.\n*!$calc enigma* — Enigmas matemáticos.\n\nAcrescente *facil*, *medio* ou *dificil* a qualquer modalidade (ex.: !$calc frac dificil).\n*!scalc* ou *!$calc solutio* — Encerrar e mostrar resultados (solicitante, administrador ou Monarca).\n\nResponda citando a mensagem com apenas o resultado numérico; a primeira resposta válida por membro conta. A rodada dura 1 minuto e revela todos os acertos, erros e tempos ao final."
+const calculusHelp = "🧮 *CALCULUS — COMANDOS*\n\n*!$calc* — Aritmética (nível médio).\n*!$calc frac* — Frações.\n*!$calc seq* — Sequências numéricas.\n*!$calc enigma* — Enigmas matemáticos.\n\nAcrescente *facil*, *medio* ou *dificil* a qualquer modalidade (ex.: !$calc frac dificil).\n*!scalc* ou *!$calc solutio* — Encerrar e mostrar resultados (solicitante, administrador ou Monarca).\n*!$calc perfil* — Seu desempenho e conquistas.\n*!$calc ranking* — Classificação geral do Calculus.\n*!$calc conquistas* — Pontuação e títulos.\n\nResponda citando a mensagem com apenas o resultado numérico; a primeira resposta válida por membro conta. A rodada dura 1 minuto e revela todos os acertos, erros e tempos ao final."
 
 func (h *Handler) acceptsCalculusReply(quote, text string, received time.Time) bool {
 	return !h.RedirectChallenges && h.Calculus != nil && h.Calculus.AcceptsReply(quote, text, received)
@@ -73,6 +73,31 @@ func (h *Handler) handleCalculus(ctx context.Context, args string, actor Partici
 	}
 	var msg string
 	switch strings.ToLower(strings.TrimSpace(args)) {
+	case "conquistas", "honores":
+		msg = calculus.HonorsText()
+	case "perfil", "persona":
+		if h.Calculus.Store == nil {
+			msg = "Perfil do Calculus indisponível."
+		} else if st, err := h.Calculus.Store.Profile(ctx, calculus.Player{IDs: actor.IDs, Name: actor.Name}); err != nil {
+			msg = "Não foi possível consultar seu perfil."
+		} else {
+			msg = st.Profile()
+		}
+	case "ranking", "classificatio":
+		if h.Calculus.Store == nil {
+			msg = "Classificação do Calculus indisponível."
+		} else {
+			players := make([]calculus.Player, 0, len(ps))
+			for _, p := range ps {
+				players = append(players, calculus.Player{IDs: p.IDs, Name: p.Name})
+			}
+			ranking, err := h.Calculus.Store.Ranking(ctx, players)
+			if err != nil {
+				msg = "Não foi possível consultar a classificação."
+			} else {
+				msg = ranking
+			}
+		}
 	case "solutio", "resolutio":
 		privileged := actor.Admin
 		if !privileged && h.Governance != nil {

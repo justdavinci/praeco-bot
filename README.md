@@ -423,7 +423,16 @@ use the existing WhatsApp safety, typing and delivery queue.
 - `!$calc enigma [facil|medio|dificil]` — original, parameterized mathematical word problems.
 - `!$calc facil` / `!$calc dificil` — arithmetic difficulty (all modes default to medium).
 - `!scalc` (or `!$calc solutio`, `!$calc resolutio`) — close early; requester, group administrator or verified monarch only.
+- `!$calc perfil` — own mathematics statistics and earned honors.
+- `!$calc ranking` — mathematics-only leaderboard (top ten current members).
+- `!$calc conquistas` — scoring and all achievement requirements.
 - `!$calc ajuda` — instructions.
+
+The riddle catalogue adds fourteen randomized families: ages, proportions,
+combinations, probability, geometry, average speed, joint work, remainders,
+coin systems, pigeonhole principle, exponential growth, digit counting,
+inverse operations, and clock angles. The previous riddles remain available;
+non-integer answers are accepted as exact fractions.
 
 One round remains open for one minute even after a correct answer. Members
 reply to the exact challenge message with a numeric result (integers, decimals
@@ -439,8 +448,17 @@ submission deadline. Large results use the shared queue and stable message IDs.
 
 All problems are generated locally. No external API or additional configuration
 is needed. Only one Calculus round can be active at a time, independently of
-other games. Rounds and per-round results are held in memory, reset on restart,
-and do not alter curiosity points, profiles or cumulative rankings. Certamen
+other games. Open rounds are held in memory and void on restart. Closed-round scores
+and earned honors persist in the existing SQLite state volume, independently
+of curiosity and duellum. Grading is atomic and idempotent by round ID.
+An unanswered round has no effect on a member's score or streak.
+Correct answers earn 60/100/150 points by difficulty, plus a linear time
+bonus of up to 50% of the base; incorrect answers lose 15/25/37 points.
+Reference times (easy/medium/hard) are 15/25/40s for arithmetic,
+20/30/45s for fractions and sequences, and 30/45/60s for riddles.
+An answer is rapid when correct within half its reference time.
+Honors reward cumulative correct/rapid/hard answers, best correct streak,
+and mastery across all modalities. Only newly completed rounds are scored. Certamen
 routing, command help, safety, typing and delivery settings remain in effect.
 
 ### Fabula — collaborative storytelling

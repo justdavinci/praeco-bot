@@ -118,7 +118,7 @@ func generateSequence(level Difficulty) problem {
 	}
 }
 
-func generateRiddle(level Difficulty) problem {
+func generateClassicRiddle(level Difficulty) problem {
 	switch level {
 	case Easy:
 		x, diff := between(4, 15), between(10, 40)

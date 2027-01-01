@@ -225,6 +225,10 @@ func run(ctx context.Context, cli *whatsmeow.Client, c config.Config) error {
 	anagramGame.Logf = log.Printf
 	calculusGame := calculus.New(gameWA)
 	calculusGame.Logf = log.Printf
+	calculusGame.Store = &calculus.Store{DB: db, Scope: ledger.Fingerprint(group.String())}
+	if err = calculusGame.Store.Init(); err != nil {
+		return err
+	}
 	fabulaGame := fabula.New(gameWA)
 	fabulaGame.Logf = log.Printf
 	duelStore := duellum.Store{DB: db, Scope: ledger.Fingerprint(group.String())}
